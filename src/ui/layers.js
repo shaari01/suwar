@@ -137,7 +137,7 @@ export class LayersPanel {
           : null,
         this.layerThumb(l),
         this.maskThumb(l),
-        h('div', { class: 'lname' }, h('div', { class: 'n' }, l.name), h('div', { class: 'sub' }, LAYER_TYPE_LABEL[l.type] + (l.opacity < 1 ? ` · ${Math.round(l.opacity * 100)}٪` : '') + (l.blend !== 'normal' ? ' · ' + l.blend : ''))),
+        h('div', { class: 'lname' }, h('div', { class: 'n' }, l.name, app.layerStyle?.hasStyle(l) ? h('button', { type: 'button', class: 'fx-badge', title: 'خيارات المزج', 'data-testid': 'fx-badge', onclick: (e) => { e.stopPropagation(); app.select(l.id); app.openBlending?.(l); } }, 'fx') : null), h('div', { class: 'sub' }, LAYER_TYPE_LABEL[l.type] + (l.opacity < 1 ? ` · ${Math.round(l.opacity * 100)}٪` : '') + (l.blend !== 'normal' ? ' · ' + l.blend : ''))),
         h('button', {
           class: 'mini' + (l.locked ? ' on' : ''), type: 'button', title: l.locked ? 'فك القفل' : 'قفل', 'aria-label': 'قفل', 'data-testid': 'layer-lock',
           onclick: (e) => {

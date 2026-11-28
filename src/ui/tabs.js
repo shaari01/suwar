@@ -126,6 +126,10 @@ async function exitApp(app) {
 
 /** يبني سجل التبويبات. كل أداة: { id, icon, label, tip, key, run(app) } أو { iso: {tool, mode, sections} } */
 export function buildTabs(app) {
+  const fx = (id) => {
+    const l = needLayer(app, ['image', 'group']);
+    if (l) app.openBlending?.(l, id);
+  };
   const T = (tool, mode) => () => {
     if (mode && app.tools[tool]) {
       if (app.tools[tool].setMode) app.tools[tool].setMode(mode);
@@ -208,7 +212,23 @@ export function buildTabs(app) {
       { id: 'lut', icon: 'film', label: 'LUT', tip: 'ملف تدرج لوني جاهز من «مرشحاتي»', ...adj('lut') },
       { id: 'adjmask', icon: 'paint', label: 'قناع الضبط', tip: 'ارسم قناعًا ليقتصر الضبط على منطقة', iso: { tool: 'adjmask', sections: ['adjust', 'adjmask'], layer: 'adjust' } }
     ] },
-    { id: 'fx', icon: 'fx', label: 'مؤثرات', items: [] },
+    { id: 'fx', icon: 'fx', label: 'مؤثرات', items: [
+      { id: 'blending', icon: 'sliders', label: 'خيارات المزج', tip: 'كل مؤثرات الطبقة: الدمج والتعبئة والمزج حسب السطوع وكل المؤثرات', run: () => fx(null) },
+      { id: 'dropShadow', icon: 'moon', label: 'ظل خارجي', tip: 'Drop Shadow: لون وشفافية وزاوية ومسافة وانتشار وحجم', run: () => fx('dropShadow') },
+      { id: 'innerShadow', icon: 'contrast', label: 'ظل داخلي', tip: 'Inner Shadow', run: () => fx('innerShadow') },
+      { id: 'outerGlow', icon: 'sunMedium', label: 'توهج خارجي', tip: 'Outer Glow', run: () => fx('outerGlow') },
+      { id: 'innerGlow', icon: 'sun', label: 'توهج داخلي', tip: 'Inner Glow', run: () => fx('innerGlow') },
+      { id: 'bevel', icon: 'square', label: 'بروز ونقش', tip: 'Bevel & Emboss: النوع والعمق والاتجاه والحجم والنعومة وزاوية الضوء', run: () => fx('bevel') },
+      { id: 'satin', icon: 'waves', label: 'لمعان', tip: 'Satin', run: () => fx('satin') },
+      { id: 'colorOverlay', icon: 'droplet', label: 'تعبئة لونية', tip: 'Color Overlay', run: () => fx('colorOverlay') },
+      { id: 'gradientOverlay', icon: 'palette', label: 'تدرج', tip: 'Gradient Overlay: خطي أو مركزي أو زاوي بألوان متعددة', run: () => fx('gradientOverlay') },
+      { id: 'patternOverlay', icon: 'grid', label: 'ملمس / نقش', tip: 'Pattern Overlay', run: () => fx('patternOverlay') },
+      { id: 'stroke', icon: 'circle', label: 'حدود', tip: 'Stroke: داخل أو منتصف أو خارج، بلون أو تدرج', run: () => fx('stroke') },
+      { id: 'fxcopy', icon: 'copy', label: 'نسخ المؤثرات', run: () => app.layerStyle?.copy() },
+      { id: 'fxpaste', icon: 'clipboard', label: 'لصق المؤثرات', run: () => app.layerStyle?.paste() },
+      { id: 'fxclear', icon: 'reset', label: 'مسح المؤثرات', run: () => app.layerStyle?.clear() },
+      { id: 'fxstyles', icon: 'package', label: 'أنماطي', tip: 'تطبيق نمط محفوظ', run: () => app.layerStyle?.styles() }
+    ] },
     { id: 'harmony', icon: 'sunDir', label: 'انسجام', items: [
       { id: 'match', icon: 'palette', label: 'طابق الألوان', tip: 'تقريب ألوان العنصر من الخلفية', ...harm(async () => { const l = needLayer(app); if (l) (await import('../features/harmony.js')).matchColor(app, l, 0.8); }) },
       { id: 'light', icon: 'sun', label: 'اتجاه الضوء', tip: 'اسحب الشمس لتحديد مصدر الضوء', ...harm(() => {}) },
@@ -231,6 +251,7 @@ export function buildTabs(app) {
     { id: 'text', icon: 'type', label: 'نص', items: [
       { id: 'addtext', icon: 'type', label: 'إضافة نص', tip: 'المس مكان النص على الصورة', key: 'T', run: T('text') },
       { id: 'textedit', icon: 'sliders', label: 'تنسيق النص', tip: 'الخط واللون والحجم والمحاذاة', iso: { tool: 'move', sections: ['basic', 'text'], layer: 'text' } },
+      { id: 'textfx', icon: 'fx', label: 'مؤثرات النص', tip: 'نفس مؤثرات الطبقة: ظل وحدود وتوهج وتدرج…', run: () => { const l = needLayer(app); if (l) app.openBlending?.(l); } },
       { id: 'fonts', icon: 'font', label: 'خطوطي', tip: 'إضافة خطوط أو حذفها', run: async () => (await import('../features/assets.js')).assetsDialog(app) }
     ] }
   ];

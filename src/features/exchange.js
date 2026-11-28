@@ -1,4 +1,5 @@
 // المرحلة 6 (ب): تصدير PSD واستيراده، والتوليد بالذكاء الاصطناعي الخارجي، والإرسال إلى برنامج الصور المتحركة
+import { styleRenderer } from '../core/render.js';
 import { writePsd, readPsd } from 'ag-psd';
 import { zipSync, unzipSync, strToU8, strFromU8 } from 'fflate';
 import { h, iconBtn, modal, toast, busy, downloadBlob, selectBox, promptDialog } from '../ui/dom.js';
@@ -57,6 +58,13 @@ export async function exportPsd(app, { scale = 1 } = {}) {
         continue;
       }
       if (l.type === 'adjust') continue; // تُدمج في الطبقة النهائية أدناه
+      // طبقة لها «خيارات مزج»: تُصدَّر بمؤثراتها مرسومة (مسطحة) حتى تظهر كما هي في Photoshop
+      if (l.type === 'image' && styleRenderer.applies?.(l)) {
+        const c = mk(W, H);
+        app.renderer.composeList([{ ...l, opacity: 1, blend: 'normal' }], c, doc, S, {});
+        out.push({ name: l.name + ' (fx)', canvas: c, left: 0, top: 0, opacity: l.opacity, hidden: !l.visible, blendMode: PSD_BLEND[l.blend] || 'normal' });
+        continue;
+      }
       // القناع يُصدَّر قناعًا حقيقيًا قابلًا للتعديل إذا لم يكن هناك تشويه أو ضبابية تغيّر الحافة
       const editableMask = l.type === 'image' && l.mask && l.maskOn && !l.warp && !(l.fx?.blur > 0);
       const px = layerDocPixels(app, l, S, { maskOn: editableMask ? false : undefined });

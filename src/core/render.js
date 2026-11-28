@@ -13,7 +13,9 @@ export function registerStep(s) {
 }
 export const docSpaceEffects = []; // [{ name, applies(l), run(layerDocCanvas, backdrop, l, scale)=>canvas }]
 export const adjusters = {}; // kind -> (canvas, params, doc, scale) => canvas
-export const shadowRenderer = { fn: null }; // (shadowLayer, refLayer, processed, doc, scale) => canvas
+export const shadowRenderer = { fn: null };
+/** خيارات المزج (Layer Style): applies(l) و draw(renderer, g, l, layerDocCanvas, backdrop, scale) */
+export const styleRenderer = { applies: null, draw: null };
 
 export class Renderer {
   constructor() {
@@ -114,9 +116,14 @@ export class Renderer {
       }
       if (l.type === 'image') {
         const fxs = docSpaceEffects.filter((e) => e.applies(l));
-        if (fxs.length) {
+        const styled = styleRenderer.applies?.(l);
+        if (fxs.length || styled) {
           let lc = this.layerToDocCanvas(l, W, H, scale);
           for (const e of fxs) lc = e.run(lc, target, l, scale, doc) || lc;
+          if (styled) {
+            styleRenderer.draw(this, g, l, lc, target, scale);
+            continue;
+          }
           g.save();
           g.globalAlpha = l.opacity;
           g.globalCompositeOperation = blendToComposite(l.blend);
@@ -132,6 +139,11 @@ export class Renderer {
       } else if (l.type === 'group') {
         const t = mk(W, H);
         this.composeList(l.children, t, doc, scale, opts);
+        if (styleRenderer.applies?.(l)) {
+          styleRenderer.draw(this, g, l, t, target, scale);
+          if (opts.stopped) return target;
+          continue;
+        }
         g.save();
         g.globalAlpha = l.opacity;
         g.globalCompositeOperation = blendToComposite(l.blend);

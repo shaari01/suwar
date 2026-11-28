@@ -286,6 +286,7 @@ export function buildShell(app, parts) {
         l.type === 'image' ? img : h('div', { class: 'ls-thumb ls-icon' }, icon(l.type === 'group' ? 'open' : l.type === 'shadow' ? 'moon' : l.text ? 'type' : 'sliders', 22)),
         h('span', { class: 'ls-name' }, l.name),
         l.locked ? h('span', { class: 'ls-badge' }, icon('lock', 12)) : null,
+        app.layerStyle?.hasStyle(l) ? h('span', { class: 'ls-fx', 'data-testid': 'ls-fx' }, 'fx') : null,
         h('button', { type: 'button', class: 'ls-more', 'aria-label': 'قائمة الطبقة', 'data-testid': 'ls-more', onclick: (e) => { e.stopPropagation(); app.select(l.id); layerMenu(l); } }, icon('more', 16)));
       bindDrag(card, l);
       card.addEventListener('click', () => app.select(l.id));

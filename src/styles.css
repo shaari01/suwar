@@ -507,3 +507,35 @@ body[data-ui=laptop].side-float .side-resize { display: none; }
 .kbd.empty { color: var(--muted); }
 .kbd.wait { border-color: var(--accent); color: var(--accent); }
 @media (min-width: 900px) { .keys-list { grid-template-columns: 1fr 1fr; column-gap: 24px; } .keys-g { grid-column: 1 / -1; } }
+
+/* ---------------- خيارات المزج (Layer Style) ---------------- */
+.fx-badge { margin-inline-start: 6px; border: 1px solid var(--accent); color: var(--accent); background: none; border-radius: 5px; font-size: 10px; font-weight: 700; font-style: italic; padding: 0 4px; line-height: 14px; vertical-align: middle; }
+.lname .n { display: flex; align-items: center; }
+.ls-fx { position: absolute; bottom: 14px; right: 2px; background: var(--accent); color: #121212; border-radius: 4px; font-size: 8.5px; font-weight: 700; font-style: italic; padding: 0 3px; line-height: 12px; }
+.ls-wrap { display: flex; gap: 12px; min-height: 380px; }
+.ls-side { width: 210px; flex-shrink: 0; border-inline-end: 1px solid var(--line); padding-inline-end: 8px; }
+.lsx-list { display: flex; flex-direction: column; gap: 1px; }
+.ls-item { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 7px; cursor: pointer; font-size: 13px; min-height: 32px; }
+.ls-item:hover { background: var(--panel2); }
+.ls-item.on { background: var(--accent-soft); color: var(--accent); }
+.ls-item input { width: 17px; height: 17px; accent-color: var(--accent); flex-shrink: 0; }
+.ls-cb-sp { width: 17px; flex-shrink: 0; }
+.lsx-name { flex: 1; }
+.ls-detail { flex: 1; min-width: 0; max-height: 60dvh; overflow-y: auto; }
+.ls-h { font-size: 14px; margin: 0 0 8px; color: var(--accent); }
+.ls-form { display: flex; flex-direction: column; gap: 8px; }
+.ls-row { display: grid; grid-template-columns: 150px 1fr 64px 22px; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); }
+.ls-row input[type=range] { accent-color: var(--accent); width: 100%; }
+.ls-num { min-height: 28px !important; padding: 2px 6px !important; width: 64px; direction: ltr; text-align: left; font-size: 12.5px !important; }
+.ls-u { font-size: 11px; color: var(--muted); }
+.ls-stops { display: flex; flex-direction: column; gap: 4px; }
+.ls-stop { display: flex; align-items: center; gap: 6px; }
+.ls-stop input[type=color] { width: 44px; height: 30px; }
+.ls-tools { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+.ls-saved { display: flex; align-items: center; }
+.ls-saved .menu-item { flex: 1; }
+/* التابلت: لوحة جانبية بدل نافذة في الوسط */
+body[data-ui=tablet] .mback:has(> [data-testid=layer-style]) { place-items: stretch start; padding: 0; background: rgba(0,0,0,.25); }
+body[data-ui=tablet] [data-testid=layer-style] { width: min(560px, 92vw); max-height: 100dvh; height: 100dvh; border-radius: 0; }
+body[data-ui=tablet] .ls-side { width: 170px; }
+body[data-ui=mobile] .ls-item { min-height: 42px; font-size: 14px; }

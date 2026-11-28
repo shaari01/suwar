@@ -6,4 +6,5 @@ import repair from './features/repair.js';
 import adjustments from './features/adjustments.js';
 import exchange from './features/exchange.js';
 import assets from './features/assets.js';
-export const features = [cutout, library, harmony, repair, adjustments, exchange, assets];
+import layerstyle from './features/layerstyle.js';
+export const features = [cutout, library, harmony, repair, adjustments, exchange, assets, layerstyle];
