@@ -292,3 +292,95 @@ export function histogram(rgba) {
 }
 
 export { rgb2lab };
+
+// ---------- أبيض وأسود (مثل Photoshop: وزن لكل لون) ----------
+/** p: { reds, yellows, greens, cyans, blues, magentas } نسب -200..300 (الافتراضي مثل Photoshop) ، و tint: null أو [r,g,b] */
+export const BW_DEFAULT = { reds: 40, yellows: 60, greens: 40, cyans: 60, blues: 20, magentas: 80 };
+export function applyBW(rgba, p) {
+  const anchors = [p.reds, p.yellows, p.greens, p.cyans, p.blues, p.magentas].map((v) => (v ?? 50) / 100);
+  for (let j = 0; j < rgba.length; j += 4) {
+    const r = rgba[j], g = rgba[j + 1], b = rgba[j + 2];
+    const mx = Math.max(r, g, b);
+    const mn = Math.min(r, g, b);
+    const c = mx - mn;
+    let gray;
+    if (c === 0) gray = r;
+    else {
+      // تدرج اللون 0..6 ثم وزن خطي بين اللونين المجاورين، والتأثير بقدر التشبع
+      let hue;
+      if (mx === r) hue = ((g - b) / c + 6) % 6;
+      else if (mx === g) hue = (b - r) / c + 2;
+      else hue = (r - g) / c + 4;
+      const i0 = Math.floor(hue) % 6;
+      const t = hue - Math.floor(hue);
+      const w = anchors[i0] * (1 - t) + anchors[(i0 + 1) % 6] * t;
+      gray = mn + c * w * 2;
+    }
+    gray = clamp255(gray);
+    if (p.tint) {
+      const k = gray / 255;
+      rgba[j] = clamp255(gray * (1 - p.tintAmount) + p.tint[0] * k * p.tintAmount * 1.4);
+      rgba[j + 1] = clamp255(gray * (1 - p.tintAmount) + p.tint[1] * k * p.tintAmount * 1.4);
+      rgba[j + 2] = clamp255(gray * (1 - p.tintAmount) + p.tint[2] * k * p.tintAmount * 1.4);
+    } else rgba[j] = rgba[j + 1] = rgba[j + 2] = gray;
+  }
+  return rgba;
+}
+
+// ---------- خريطة تدرج (Gradient Map) ----------
+/** stops: [{c:'#rrggbb', p:0..100}] → جدول 256×3 */
+export function gradientLUT(stops, reverse = false) {
+  const s = [...stops].map((x) => ({ p: reverse ? 100 - x.p : x.p, c: [1, 3, 5].map((i) => parseInt(x.c.slice(i, i + 2), 16)) })).sort((a, b) => a.p - b.p);
+  const lut = new Uint8ClampedArray(256 * 3);
+  for (let i = 0; i < 256; i++) {
+    const p = (i / 255) * 100;
+    let k = 0;
+    while (k < s.length - 1 && s[k + 1].p < p) k++;
+    const a = s[k];
+    const b = s[Math.min(s.length - 1, k + 1)];
+    const t = b.p === a.p ? 0 : Math.max(0, Math.min(1, (p - a.p) / (b.p - a.p)));
+    for (let ch = 0; ch < 3; ch++) lut[i * 3 + ch] = a.c[ch] + (b.c[ch] - a.c[ch]) * t;
+  }
+  return lut;
+}
+export function applyGradientMap(rgba, p) {
+  const lut = gradientLUT(p.stops, p.reverse);
+  for (let j = 0; j < rgba.length; j += 4) {
+    const l = Math.round(0.299 * rgba[j] + 0.587 * rgba[j + 1] + 0.114 * rgba[j + 2]);
+    rgba[j] = lut[l * 3];
+    rgba[j + 1] = lut[l * 3 + 1];
+    rgba[j + 2] = lut[l * 3 + 2];
+  }
+  return rgba;
+}
+
+// ---------- الوضوح وتقليل الضوضاء (بالاعتماد على نسخة مموهة) ----------
+/** الوضوح: تباين محلي = الأصل + (الأصل − المموّه بنصف قطر كبير) × القوة، بحماية الأطراف */
+export function applyClarity(rgba, blurred, amount) {
+  const k = amount / 100;
+  for (let j = 0; j < rgba.length; j += 4) {
+    const l = 0.299 * rgba[j] + 0.587 * rgba[j + 1] + 0.114 * rgba[j + 2];
+    const lb = 0.299 * blurred[j] + 0.587 * blurred[j + 1] + 0.114 * blurred[j + 2];
+    // نخفف الأثر عند الأسود والأبيض الشديدين حتى لا تظهر هالات
+    const mid = 1 - Math.pow(Math.abs(l / 127.5 - 1), 3);
+    const d = (l - lb) * k * mid;
+    rgba[j] = clamp255(rgba[j] + d);
+    rgba[j + 1] = clamp255(rgba[j + 1] + d);
+    rgba[j + 2] = clamp255(rgba[j + 2] + d);
+  }
+  return rgba;
+}
+/** تقليل الضوضاء: يمزج مع المموّه حيث الفرق صغير (ضوضاء) ويحفظ الحواف حيث الفرق كبير */
+export function applyDenoise(rgba, blurred, strength, detail) {
+  const s = strength / 100;
+  const sigma = 6 + (100 - detail) * 0.5;
+  const inv = 1 / (2 * sigma * sigma);
+  for (let j = 0; j < rgba.length; j += 4) {
+    for (let c = 0; c < 3; c++) {
+      const d = blurred[j + c] - rgba[j + c];
+      const w = Math.exp(-d * d * inv) * s;
+      rgba[j + c] = clamp255(rgba[j + c] + d * w);
+    }
+  }
+  return rgba;
+}

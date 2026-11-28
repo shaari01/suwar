@@ -72,3 +72,31 @@ describe('LUT', () => {
     expect(Math.abs(a[2] - 191)).toBeLessThan(2);
   });
 });
+
+import { applyBW, BW_DEFAULT, gradientLUT, applyGradientMap, applyDenoise, applyClarity } from '../../src/img/adjust.js';
+describe('ضبط الإصدار 2', () => {
+  it('أبيض وأسود: رمادي متساوي القنوات، والأحمر يتغير بمنزلق الأحمر', () => {
+    const a = applyBW(Uint8ClampedArray.from([200, 30, 30, 255]), BW_DEFAULT);
+    expect(a[0]).toBe(a[1]);
+    expect(a[1]).toBe(a[2]);
+    const b = applyBW(Uint8ClampedArray.from([200, 30, 30, 255]), { ...BW_DEFAULT, reds: 150 });
+    expect(b[0]).toBeGreaterThan(a[0] + 40);
+  });
+  it('خريطة التدرج: الأسود للون الأول والأبيض للأخير', () => {
+    const lut = gradientLUT([{ c: '#ff0000', p: 0 }, { c: '#0000ff', p: 100 }]);
+    expect([lut[0], lut[1], lut[2]]).toEqual([255, 0, 0]);
+    expect([lut[765], lut[766], lut[767]]).toEqual([0, 0, 255]);
+    const d = applyGradientMap(Uint8ClampedArray.from([255, 255, 255, 255]), { stops: [{ c: '#000000', p: 0 }, { c: '#00ff00', p: 100 }] });
+    expect([d[0], d[1], d[2]]).toEqual([0, 255, 0]);
+  });
+  it('تقليل الضوضاء يقرّب الفرق الصغير ويحفظ الحافة الكبيرة', () => {
+    const n = applyDenoise(Uint8ClampedArray.from([110, 110, 110, 255]), Uint8ClampedArray.from([100, 100, 100, 255]), 100, 50);
+    expect(n[0]).toBeLessThan(103);
+    const e = applyDenoise(Uint8ClampedArray.from([250, 250, 250, 255]), Uint8ClampedArray.from([100, 100, 100, 255]), 100, 50);
+    expect(e[0]).toBeGreaterThan(245);
+  });
+  it('الوضوح يزيد الفرق عن المحيط', () => {
+    const c = applyClarity(Uint8ClampedArray.from([140, 140, 140, 255]), Uint8ClampedArray.from([120, 120, 120, 255]), 100);
+    expect(c[0]).toBeGreaterThan(150);
+  });
+});

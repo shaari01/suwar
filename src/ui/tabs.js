@@ -204,12 +204,21 @@ export function buildTabs(app) {
       { id: 'save-el', icon: 'library', label: 'حفظ عنصر', tip: 'حفظ العنصر في مكتبة العناصر', run: async () => { const l = needLayer(app); if (l) (await import('../features/library.js')).saveDialog(app, l); } }
     ] },
     { id: 'adjust', icon: 'sunHalf', label: 'ضبط', items: [
-      { id: 'basic', icon: 'sun', label: 'سطوع وتباين', tip: 'السطوع والتباين والتعريض والظلال والإضاءات والحرارة والتشبع والحيوية والحدة', ...adj('basic') },
+      { id: 'brightness', icon: 'sun', label: 'سطوع وتباين', tip: 'طبقة ضبط: السطوع والتباين', ...adj('brightness') },
+      { id: 'exposure', icon: 'aperture', label: 'التعريض', tip: 'Exposure: تفتيح الصورة أو تعتيمها كلها', ...adj('exposure') },
+      { id: 'shadows', icon: 'contrast', label: 'ظلال وإضاءات', tip: 'رفع المناطق الداكنة أو خفض الفاتحة', ...adj('shadowsHighlights') },
       { id: 'curves', icon: 'spline', label: 'المنحنيات', key: 'Ctrl+M', ...adj('curves') },
       { id: 'levels', icon: 'levels', label: 'المستويات', key: 'Ctrl+L', ...adj('levels') },
       { id: 'hsl', icon: 'palette', label: 'تدرج وتشبع', key: 'Ctrl+U', ...adj('hsl') },
-      { id: 'balance', icon: 'droplet', label: 'توازن اللون', ...adj('colorBalance') },
+      { id: 'balance', icon: 'droplet', label: 'توازن اللون', tip: 'توازن الألوان في الظلال والوسط والإضاءات', ...adj('colorBalance') },
+      { id: 'temp', icon: 'sunMedium', label: 'حرارة اللون', tip: 'بارد أو دافئ، والصبغة', ...adj('temperature') },
+      { id: 'vibrance', icon: 'droplet', label: 'الحيوية', tip: 'Vibrance: يقوّي الألوان الباهتة أكثر من المشبعة', ...adj('vibrance') },
+      { id: 'clarity', icon: 'focus', label: 'وضوح وحدة', tip: 'Clarity / Sharpen: تباين محلي وحدة للتفاصيل', ...adj('clarity') },
+      { id: 'denoise', icon: 'waves', label: 'تقليل الضوضاء', tip: 'تنعيم الحبيبات مع حفظ الحواف', ...adj('denoise') },
+      { id: 'bw', icon: 'contrast', label: 'أبيض وأسود', tip: 'تحويل رمادي بالتحكم في كل لون، مع صبغة اختيارية', ...adj('bw') },
+      { id: 'gradmap', icon: 'palette', label: 'خريطة تدرج', tip: 'Gradient Map: تلوين الصورة حسب سطوعها', ...adj('gradientMap') },
       { id: 'lut', icon: 'film', label: 'LUT', tip: 'ملف تدرج لوني جاهز من «مرشحاتي»', ...adj('lut') },
+      { id: 'removebg', icon: 'eraser', label: 'حذف الخلفية', tip: 'بضغطة واحدة: يُبقي العنصر الرئيسي ويحذف الباقي', run: async () => { if (needLayer(app)) await app.tools.cut.runSubject(); } },
       { id: 'adjmask', icon: 'paint', label: 'قناع الضبط', tip: 'ارسم قناعًا ليقتصر الضبط على منطقة', iso: { tool: 'adjmask', sections: ['adjust', 'adjmask'], layer: 'adjust' } }
     ] },
     { id: 'fx', icon: 'fx', label: 'مؤثرات', items: [

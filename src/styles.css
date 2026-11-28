@@ -539,3 +539,4 @@ body[data-ui=tablet] .mback:has(> [data-testid=layer-style]) { place-items: stre
 body[data-ui=tablet] [data-testid=layer-style] { width: min(560px, 92vw); max-height: 100dvh; height: 100dvh; border-radius: 0; }
 body[data-ui=tablet] .ls-side { width: 170px; }
 body[data-ui=mobile] .ls-item { min-height: 42px; font-size: 14px; }
+.gm-prev { height: 22px; border-radius: 6px; border: 1px solid var(--line); margin-bottom: 6px; }

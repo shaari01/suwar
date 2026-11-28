@@ -1,11 +1,11 @@
 // المرحلة 6 (أ): طبقات التعديل غير الإتلافية، وCurves، وLevels، وLUT، وأقنعة طبقات التعديل
 import { adjusters } from '../core/render.js';
 import { registerSection, propSlider } from '../ui/props.js';
-import { h, iconBtn, modal, toast, selectBox, pickFiles, slider } from '../ui/dom.js';
+import { h, iconBtn, modal, toast, selectBox, pickFiles, slider, toggle } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { mk, ctx2d, cloneCanvas, filledMask } from '../core/canvas.js';
 import { createAdjustLayer, findLayer } from '../core/doc.js';
-import { applyBasic, applyCurves, applyLevels, applyColorBalance, applyHSL, applyLUT3D, parseCube, curveLUT, histogram, IDENTITY_CURVE } from '../img/adjust.js';
+import { applyBasic, applyCurves, applyLevels, applyColorBalance, applyHSL, applyLUT3D, parseCube, curveLUT, histogram, IDENTITY_CURVE, applyBW, BW_DEFAULT, applyGradientMap, applyClarity, applyDenoise } from '../img/adjust.js';
 
 export const ADJ_KINDS = [
   { kind: 'basic', label: 'سطوع وتباين وألوان', icon: 'sun', params: () => ({ exposure: 0, brightness: 0, contrast: 0, highlights: 0, shadows: 0, temperature: 0, tint: 0, saturation: 0, vibrance: 0, sharpness: 0 }) },
@@ -14,8 +14,39 @@ export const ADJ_KINDS = [
   { kind: 'colorBalance', label: 'توازن اللون', icon: 'palette', params: () => ({ shadows: [0, 0, 0], midtones: [0, 0, 0], highlights: [0, 0, 0] }) },
   { kind: 'hsl', label: 'التدرج والتشبع', icon: 'droplet', params: () => ({ hue: 0, saturation: 0, lightness: 0 }) },
   { kind: 'lut', label: 'LUT (ملف .cube)', icon: 'film', params: () => ({ lut: null, name: '', intensity: 100 }) },
-  { kind: 'grain', label: 'حبيبات', icon: 'scan', params: () => ({ amount: 22, size: 1.5, mono: true }) }
+  { kind: 'grain', label: 'حبيبات', icon: 'scan', params: () => ({ amount: 22, size: 1.5, mono: true }) },
+  // الإصدار 2: كل أداة في تبويب «ضبط» طبقة مستقلة
+  { kind: 'brightness', label: 'السطوع والتباين', icon: 'sun', params: () => ({ brightness: 0, contrast: 0 }) },
+  { kind: 'exposure', label: 'التعريض (Exposure)', icon: 'aperture', params: () => ({ exposure: 0 }) },
+  { kind: 'shadowsHighlights', label: 'الظلال والإضاءات', icon: 'contrast', params: () => ({ shadows: 0, highlights: 0 }) },
+  { kind: 'temperature', label: 'حرارة اللون', icon: 'sunMedium', params: () => ({ temperature: 0, tint: 0 }) },
+  { kind: 'vibrance', label: 'الحيوية والتشبع', icon: 'droplet', params: () => ({ vibrance: 0, saturation: 0 }) },
+  { kind: 'clarity', label: 'الوضوح والحدة', icon: 'focus', params: () => ({ clarity: 0, sharpness: 0, radius: 12 }) },
+  { kind: 'denoise', label: 'تقليل الضوضاء', icon: 'waves', params: () => ({ strength: 50, detail: 50, radius: 2 }) },
+  { kind: 'bw', label: 'أبيض وأسود', icon: 'contrast', params: () => ({ ...BW_DEFAULT, tintOn: false, tintColor: '#b08850', tintAmount: 40 }) },
+  { kind: 'gradientMap', label: 'خريطة تدرج', icon: 'palette', params: () => ({ stops: [{ c: '#14213d', p: 0 }, { c: '#fca311', p: 100 }], reverse: false }) }
 ];
+
+/** نسخة مموهة بنصف قطر بالبكسل (بمقياس العرض) */
+function blurredData(src, r) {
+  const W = src.width;
+  const H = src.height;
+  const b = mk(W, H);
+  const g = ctx2d(b, { willReadFrequently: true });
+  g.filter = `blur(${Math.max(0.3, r)}px)`;
+  g.drawImage(src, 0, 0);
+  return g.getImageData(0, 0, W, H).data;
+}
+function withBlur(fn) {
+  return (src, p, doc, scale = 1) => {
+    const r = (p.radius || 2) * scale;
+    const bd = blurredData(src, r);
+    return pixelAdjuster((d) => fn(d, bd, p))(src, p);
+  };
+}
+
+/** محرر عام من قائمة منزلقات */
+const sliders = (fields) => (app, l) => h('div', {}, ...fields.map(([k, label, min = -100, max = 100, unit = '', testid]) => propSlider(app, l.params, k, { label, min, max, unit, testid })));
 
 function pixelAdjuster(fn) {
   return (src, p) => {
@@ -267,7 +298,66 @@ function lutEditor(app, l) {
     propSlider(app, p, 'intensity', { label: 'الشدة', min: 0, max: 100, unit: '٪' }));
 }
 
-const EDITORS = { basic: basicEditor, curves: curvesEditor, levels: levelsEditor, colorBalance: balanceEditor, hsl: hslEditor, lut: lutEditor };
+function bwEditor(app, l) {
+  const p = l.params;
+  const wrap = h('div', {});
+  const render = () => {
+    const tint = h('input', { type: 'color', value: p.tintColor, 'aria-label': 'لون الصبغة' });
+    tint.addEventListener('input', () => { p.tintColor = tint.value; app.changed(); });
+    wrap.replaceChildren(
+      ...[['reds', 'الأحمر'], ['yellows', 'الأصفر'], ['greens', 'الأخضر'], ['cyans', 'السماوي'], ['blues', 'الأزرق'], ['magentas', 'الأرجواني']].map(([k, t]) => propSlider(app, p, k, { label: t, min: -200, max: 300, unit: '٪', testid: 'bw-' + k })),
+      toggle('صبغة لونية (سيبيا وغيرها)', p.tintOn, (v) => { app.checkpoint('صبغة'); p.tintOn = v; app.changed(); render(); }, 'bw-tint'),
+      p.tintOn ? h('label', { class: 'field' }, h('span', {}, 'لون الصبغة'), tint) : null,
+      p.tintOn ? propSlider(app, p, 'tintAmount', { label: 'قوة الصبغة', min: 0, max: 100, unit: '٪' }) : null);
+  };
+  render();
+  return wrap;
+}
+
+const GM_PRESETS = [
+  ['ليلي دافئ', [['#14213d', 0], ['#fca311', 100]]],
+  ['أبيض وأسود', [['#000000', 0], ['#ffffff', 100]]],
+  ['سيبيا', [['#2b1a0e', 0], ['#a9744f', 55], ['#f3e3c3', 100]]],
+  ['غروب', [['#2d0b45', 0], ['#d1495b', 50], ['#f9c74f', 100]]],
+  ['بحري', [['#03045e', 0], ['#0096c7', 55], ['#caf0f8', 100]]]
+];
+function gradientMapEditor(app, l) {
+  const p = l.params;
+  const wrap = h('div', {});
+  const render = () => {
+    const prev = h('div', { class: 'gm-prev', style: { background: `linear-gradient(to left, ${[...p.stops].sort((a, b) => a.p - b.p).map((s) => `${s.c} ${p.reverse ? 100 - s.p : s.p}%`).join(',')})` } });
+    const stops = h('div', { class: 'ls-stops' });
+    p.stops.forEach((s, i) => {
+      const c = h('input', { type: 'color', value: s.c, 'data-testid': 'gm-color', 'aria-label': 'لون' });
+      c.addEventListener('change', () => app.edit('خريطة تدرج', () => (s.c = c.value)));
+      const pos = h('input', { type: 'number', class: 'text ls-num', min: 0, max: 100, value: s.p, 'aria-label': 'الموضع' });
+      pos.addEventListener('change', () => app.edit('خريطة تدرج', () => (s.p = Math.max(0, Math.min(100, +pos.value || 0)))));
+      stops.append(h('div', { class: 'ls-stop' }, c, pos, h('span', { class: 'ls-u' }, '٪'),
+        h('button', { type: 'button', class: 'mini', 'aria-label': 'حذف', disabled: p.stops.length <= 2, onclick: () => { app.edit('خريطة تدرج', () => p.stops.splice(i, 1)); render(); } }, icon('trash', 16))));
+    });
+    wrap.replaceChildren(prev,
+      h('div', { class: 'chips' }, GM_PRESETS.map(([n, st]) => h('button', { type: 'button', class: 'chip', 'data-testid': 'gm-preset', onclick: () => { app.edit('خريطة تدرج', () => (p.stops = st.map(([c, q]) => ({ c, p: q })))); render(); } }, n))),
+      stops,
+      h('div', { class: 'row' },
+        h('button', { type: 'button', class: 'btn small', 'data-testid': 'gm-add', onclick: () => { app.edit('خريطة تدرج', () => p.stops.push({ c: '#808080', p: 50 })); render(); } }, '+ لون'),
+        toggle('عكس', p.reverse, (v) => { app.edit('عكس التدرج', () => (p.reverse = v)); render(); }, 'gm-reverse')));
+  };
+  render();
+  return wrap;
+}
+
+const EDITORS = {
+  basic: basicEditor, curves: curvesEditor, levels: levelsEditor, colorBalance: balanceEditor, hsl: hslEditor, lut: lutEditor,
+  brightness: sliders([['brightness', 'السطوع', -100, 100, '', 'adj-brightness'], ['contrast', 'التباين', -100, 100, '', 'adj-contrast']]),
+  exposure: sliders([['exposure', 'التعريض', -100, 100, '', 'adj-exposure']]),
+  shadowsHighlights: sliders([['shadows', 'الظلال', -100, 100, '', 'adj-shadows'], ['highlights', 'الإضاءات', -100, 100, '', 'adj-highlights']]),
+  temperature: sliders([['temperature', 'حرارة اللون (بارد ← دافئ)', -100, 100, '', 'adj-temp'], ['tint', 'الصبغة (أخضر ← أرجواني)']]),
+  vibrance: sliders([['vibrance', 'الحيوية', -100, 100, '', 'adj-vibrance'], ['saturation', 'التشبع', -100, 100, '', 'adj-sat']]),
+  clarity: sliders([['clarity', 'الوضوح', -100, 100, '', 'adj-clarity'], ['sharpness', 'الحدة', 0, 100, '', 'adj-sharp'], ['radius', 'نصف قطر الوضوح', 4, 40, 'px']]),
+  denoise: sliders([['strength', 'القوة', 0, 100, '٪', 'adj-denoise'], ['detail', 'حفظ التفاصيل', 0, 100, '٪'], ['radius', 'نصف القطر', 1, 6, 'px']]),
+  bw: bwEditor,
+  gradientMap: gradientMapEditor
+};
 
 // ---------- أداة قناع طبقة التعديل ----------
 class AdjMaskTool {
@@ -419,6 +509,16 @@ export default {
     adjusters.levels = pixelAdjuster(applyLevels);
     adjusters.colorBalance = pixelAdjuster(applyColorBalance);
     adjusters.hsl = pixelAdjuster(applyHSL);
+    const basicOf = (pick) => (src, p) => pixelAdjuster(applyBasic)(src, pick(p));
+    adjusters.brightness = basicOf((p) => ({ brightness: p.brightness, contrast: p.contrast }));
+    adjusters.exposure = basicOf((p) => ({ exposure: p.exposure }));
+    adjusters.shadowsHighlights = basicOf((p) => ({ shadows: p.shadows, highlights: p.highlights }));
+    adjusters.temperature = basicOf((p) => ({ temperature: p.temperature, tint: p.tint }));
+    adjusters.vibrance = basicOf((p) => ({ vibrance: p.vibrance, saturation: p.saturation }));
+    adjusters.clarity = (src, p, doc, scale) => sharpenCanvas(p.clarity ? withBlur((d, bd) => applyClarity(d, bd, p.clarity))(src, p, doc, scale) : pixelAdjuster(() => {})(src, p), p.sharpness);
+    adjusters.denoise = withBlur((d, bd, p) => applyDenoise(d, bd, p.strength, p.detail));
+    adjusters.bw = pixelAdjuster((d, p) => applyBW(d, p.tintOn ? { ...p, tint: [1, 3, 5].map((i) => parseInt(p.tintColor.slice(i, i + 2), 16)), tintAmount: p.tintAmount / 100 } : { ...p, tint: null }));
+    adjusters.gradientMap = pixelAdjuster(applyGradientMap);
     adjusters.lut = (src, p) => (p.lut ? pixelAdjuster((d) => applyLUT3D(d, p.lut, p.intensity / 100))(src, p) : null);
 
     app.registerTool('adjmask', new AdjMaskTool());
