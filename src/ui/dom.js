@@ -150,7 +150,7 @@ function root() {
 }
 
 /** نافذة حوار. buttons: [{label, value, primary}] */
-export function modal(title, body, buttons = [{ label: 'إغلاق', value: null }], { wide = false, testid } = {}) {
+export function modal(title, body, buttons = [{ label: 'إغلاق', value: null }], { wide = false, testid, sheet = false } = {}) {
   return new Promise((resolve) => {
     const close = (v) => {
       back.remove();
@@ -165,12 +165,12 @@ export function modal(title, body, buttons = [{ label: 'إغلاق', value: null
     );
     const dlg = h(
       'div',
-      { class: 'modal' + (wide ? ' wide' : ''), role: 'dialog', 'aria-modal': 'true', 'data-testid': testid },
+      { class: 'modal' + (wide ? ' wide' : '') + (sheet ? ' sheet' : ''), role: 'dialog', 'aria-modal': 'true', 'data-testid': testid },
       h('div', { class: 'mhead' }, h('h2', {}, title), iconBtn('x', 'إغلاق', () => close(null), { showLabel: false, cls: 'flat' })),
       h('div', { class: 'mbody' }, body),
       btns.length ? h('div', { class: 'mfoot' }, btns) : null
     );
-    const back = h('div', { class: 'mback', onclick: (e) => e.target === back && close(null) }, dlg);
+    const back = h('div', { class: 'mback' + (sheet ? ' as-sheet' : ''), onclick: (e) => e.target === back && close(null) }, dlg);
     dlg.close = close;
     body && (body.closeModal = close);
     root().append(back);

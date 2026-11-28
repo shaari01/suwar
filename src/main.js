@@ -16,10 +16,13 @@ import { duplicateLayer, deleteLayer, flattenImage, rasterizeLayer } from './cor
 import { createDoc } from './core/doc.js';
 import { getSetting, loadProject, requestPersist } from './core/store.js';
 import { features } from './features.js';
+import { CropTool } from './tools/crop.js';
+import { buildShell, applyTheme, settingsDialog } from './ui/shell.js';
 
 export const toolDefs = [
   { name: 'move', icon: 'move', label: 'نقل', key: 'v' },
-  { name: 'hand', icon: 'hand', label: 'تحريك العرض', key: 'h' }
+  { name: 'hand', icon: 'hand', label: 'تحريك العرض', key: 'h' },
+  { name: 'crop', icon: 'crop', label: 'قص اللوحة', key: 'k' }
 ];
 export const sideTabs = [];
 export const menuItems = [];
@@ -29,6 +32,8 @@ async function boot() {
   window.__app = app; // للاختبارات الآلية
   app.registerTool('move', new MoveTool());
   app.registerTool('hand', new HandTool());
+  app.registerTool('crop', new CropTool());
+  applyTheme((await getSetting('theme', 'dark')) || 'dark');
 
   // ---------- الهيكل ----------
   const projName = h('button', { class: 'proj-name', type: 'button', 'data-testid': 'proj-name', onclick: () => projectsDialog(app) });
@@ -39,7 +44,7 @@ async function boot() {
   const top = h(
     'header',
     { class: 'topbar' },
-    h('div', { class: 'brand' }, h('img', { src: 'icons/icon.svg', alt: '', width: 34, height: 34 }), projName, saveState),
+    h('div', { class: 'brand' }, h('button', { type: 'button', class: 'brand-home', 'aria-label': 'الشاشة الرئيسية', title: 'الشاشة الرئيسية', 'data-testid': 'brand-home', onclick: () => app.showHome?.() }, h('img', { src: 'icons/icon-192.png', alt: '', width: 30, height: 30 })), projName, saveState),
     h('div', { class: 'tb-actions' },
       undoB,
       redoB,
@@ -89,9 +94,6 @@ async function boot() {
   const shell = h('div', { class: 'shell' }, top, h('div', { class: 'main' }, rail, stage, side));
   document.getElementById('app').replaceChildren(shell);
 
-  // الشريط السفلي في الجوال: فتح اللوحات
-  const sheetBtn = h('button', { class: 'sheet-toggle', type: 'button', 'data-testid': 'sheet-toggle', onclick: () => document.body.classList.toggle('sheet-open') }, icon('layers', 26), h('span', {}, 'اللوحات'));
-  rail.append(sheetBtn);
 
   app.viewport = new Viewport(app, viewHost);
   bindDropAndPaste(app, stage);
@@ -117,20 +119,15 @@ async function boot() {
     panes.append(t.el);
   }
   showTab('layers');
-  app.showTab = (id) => {
-    showTab(id);
-    document.body.classList.add('sheet-open');
-  };
+  app.showSideTab = showTab;
+
+  // ---------- الواجهة (الجوال/التابلت/اللابتوب) ----------
+  const shellApi = buildShell(app, { top, rail, stage, side, optBar, showSideTab: showTab, menuBtn: menuB, undoB, redoB });
+  app.showTab = (id) => app.showPanel(id);
+  app.openSettings = () => settingsDialog(app);
 
   // ---------- الأدوات ----------
-  const toolBtns = {};
-  for (const t of toolDefs) {
-    const b = iconBtn(t.icon, t.label, () => app.setTool(t.name), { cls: 'tool', testid: 'tool-' + t.name, title: t.label + (t.key ? ` (${t.key.toUpperCase()})` : '') });
-    toolBtns[t.name] = b;
-    rail.insertBefore(b, sheetBtn);
-  }
   const syncTool = () => {
-    for (const [n, b] of Object.entries(toolBtns)) b.classList.toggle('on', n === app.toolName);
     optBar.replaceChildren();
     const t = app.tool;
     const opts = t?.options?.();
@@ -191,6 +188,7 @@ async function boot() {
     app.setDoc(d);
   }
   app.setTool('move');
+  await shellApi.init({ withHome: !/[?&]nohome/.test(location.search) });
   requestPersist();
   window.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden' && app.dirty) app.saveNow();
@@ -215,6 +213,8 @@ function openMenu(app) {
     { icon: 'layers2', label: 'تسطيح الطبقة المحددة', run: () => rasterizeLayer(app) },
     { icon: 'image', label: 'تسطيح اللوحة كلها', run: () => flattenImage(app) },
     ...menuItems,
+    { icon: 'home', label: 'الشاشة الرئيسية', run: () => app.showHome(), testid: 'm-home' },
+    { icon: 'settings', label: 'الإعدادات', run: () => settingsDialog(app), testid: 'm-settings' },
     { icon: 'info', label: 'حول البرنامج', run: () => aboutDialog() }
   ];
   const list = h('div', { class: 'menu-list' });

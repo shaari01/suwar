@@ -18,7 +18,7 @@ export const VIEW_MODES = [
 export class CutTool {
   constructor() {
     this.label = 'القص';
-    this.mode = 'brush'; // click | brush | hair | lasso
+    this.mode = 'brush'; // click | brush | hair | lasso | rect | ellipse
     this.op = 'add';
     this.size = 40; // بكسل على الشاشة
     this.hardness = 70;
@@ -53,11 +53,11 @@ export class CutTool {
         h('button', { type: 'button', class: v === cur ? 'on' : '', 'data-v': v, onclick: () => { set(v); app.emit('tool-options'); } }, ic ? icon(ic, 22) : null, label)));
     const wrap = h('div', { class: 'row', style: { flexWrap: 'nowrap' } },
       h('button', { class: 'btn primary', type: 'button', 'data-testid': 'ai-subject', onclick: () => this.runSubject() }, icon('ai', 22), ' اختر العنصر الرئيسي'),
-      seg([['click', 'نقر', 'click'], ['brush', 'فرشاة', 'brush'], ['hair', 'شعر', 'waves'], ['lasso', 'بالإصبع', 'lasso']], this.mode, (v) => (this.mode = v), 'cut-mode'),
+      seg([['click', 'نقر', 'click'], ['brush', 'فرشاة', 'brush'], ['hair', 'شعر', 'waves'], ['lasso', 'بالإصبع', 'lasso'], ['rect', 'مستطيل', 'square'], ['ellipse', 'بيضاوي', 'circle']], this.mode, (v) => (this.mode = v), 'cut-mode'),
       seg([['add', 'إضافة', 'plus'], ['sub', 'طرح', 'erase']], this.op, (v) => (this.op = v), 'cut-op'),
       this.mode === 'click'
         ? slider({ label: 'تسامح اللون', min: 5, max: 100, value: this.tolerance, onInput: (v) => (this.tolerance = v) })
-        : this.mode === 'lasso' ? null : slider({ label: 'حجم الفرشاة', min: 4, max: 300, value: this.size, testid: 'brush-size', onInput: (v) => { this.size = v; app.viewport.draw(); } }),
+        : this.mode === 'lasso' || this.mode === 'rect' || this.mode === 'ellipse' ? null : slider({ label: 'حجم الفرشاة', min: 4, max: 300, value: this.size, testid: 'brush-size', onInput: (v) => { this.size = v; app.viewport.draw(); } }),
       this.mode === 'brush' ? slider({ label: 'الصلابة', min: 0, max: 100, value: this.hardness, unit: '٪', onInput: (v) => (this.hardness = v) }) : null,
       selectBox(VIEW_MODES, this.view, (v) => { this.view = v; app.viewport.draw(); }, { testid: 'cut-view' }),
       iconBtn('contrast', 'عكس', () => this.invert(), { testid: 'mask-invert' }),
@@ -179,6 +179,10 @@ export class CutTool {
       this.stroke = { l, pts: [p] };
       return;
     }
+    if (this.mode === 'rect' || this.mode === 'ellipse') {
+      this.stroke = { l, pts: [p], start: p, shape: this.mode };
+      return;
+    }
     let mask;
     if (this.mode === 'hair') {
       mask = l.mask ? cloneCanvas(l.mask) : filledMask(W, H, 255);
@@ -249,6 +253,17 @@ export class CutTool {
     const s = this.stroke;
     if (!s) return;
     const p = this.toLocal(e, s.l);
+    if (s.shape) {
+      // مستطيل أو بيضاوي من نقطة البداية إلى الإصبع
+      const a = s.start;
+      if (s.shape === 'rect') s.pts = [a, { u: p.u, v: a.v }, p, { u: a.u, v: p.v }];
+      else {
+        const cx = (a.u + p.u) / 2, cy = (a.v + p.v) / 2, rx = Math.abs(p.u - a.u) / 2, ry = Math.abs(p.v - a.v) / 2;
+        s.pts = Array.from({ length: 64 }, (_, i) => ({ u: cx + rx * Math.cos((i / 64) * Math.PI * 2), v: cy + ry * Math.sin((i / 64) * Math.PI * 2) }));
+      }
+      this.app.viewport.draw();
+      return;
+    }
     if (this.mode === 'lasso') {
       s.pts.push(p);
       return;
@@ -270,7 +285,7 @@ export class CutTool {
     const l = s.l;
     const W = l.src.width;
     const H = l.src.height;
-    if (this.mode === 'lasso') {
+    if (this.mode === 'lasso' || s.shape) {
       if (s.pts.length < 3) {
         this.app.history.undoStack.pop();
         return;
@@ -336,12 +351,12 @@ export class CutTool {
         g.drawImage(p.canvas, p.ox, p.oy);
         g.restore();
       }
-      if (this.stroke && this.mode === 'lasso') {
+      if (this.stroke && (this.mode === 'lasso' || this.stroke.shape)) {
         g.save();
         g.transform(vp.zoom, 0, 0, vp.zoom, vp.tx, vp.ty);
         g.transform(...m);
         g.lineWidth = 2 / (vp.zoom * Math.abs(l.sx));
-        g.strokeStyle = '#4cc2ff';
+        g.strokeStyle = '#8db600';
         g.setLineDash([6 / vp.zoom, 4 / vp.zoom]);
         g.beginPath();
         this.stroke.pts.forEach((p, i) => (i ? g.lineTo(p.u, p.v) : g.moveTo(p.u, p.v)));

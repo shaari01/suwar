@@ -123,7 +123,7 @@ export class MoveTool {
     if (!l || l.type !== 'image' || !l.visible) return;
     const hd = this.handles(l, vp);
     g.lineWidth = 1.5;
-    g.strokeStyle = '#4cc2ff';
+    g.strokeStyle = '#8db600';
     g.beginPath();
     hd.corners.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
     g.closePath();

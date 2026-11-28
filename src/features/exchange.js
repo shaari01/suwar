@@ -1,6 +1,6 @@
 // المرحلة 6 (ب): تصدير PSD واستيراده، والتوليد بالذكاء الاصطناعي الخارجي، والإرسال إلى برنامج الصور المتحركة
 import { writePsd, readPsd } from 'ag-psd';
-import { zipSync, strToU8 } from 'fflate';
+import { zipSync, unzipSync, strToU8, strFromU8 } from 'fflate';
 import { h, iconBtn, modal, toast, busy, downloadBlob, selectBox, promptDialog } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { importers, exportFormats } from '../ui/io.js';
@@ -238,6 +238,39 @@ async function b64ToCanvas(b64) {
  * يرسل المنطقة مع قناعها ووصفها، ويعيد لوحة بحجم المنطقة
  * region: لوحة المنطقة، mask: لوحة ألفا (معتم = يُعدَّل)
  */
+/** استيراد حزمة طبقات من برامجي (lawha-layers أو ما يشبهها): كل طبقة PNG في موضعها، تُضاف إلى اللوحة الحالية */
+export async function importLayersPackage(app, file) {
+  const files = unzipSync(new Uint8Array(await file.arrayBuffer()));
+  const manName = Object.keys(files).find((k) => /(^|\/)manifest\.json$/.test(k));
+  if (!manName) throw new Error('ليست حزمة طبقات من برامجي');
+  const man = JSON.parse(strFromU8(files[manName]));
+  const dir = manName.replace(/manifest\.json$/, '');
+  const doc = app.doc;
+  if (doc.untouched && man.width && man.height) {
+    doc.width = man.width;
+    doc.height = man.height;
+    doc.untouched = false;
+    app.updatePreviewScale();
+    app.emit('fit');
+  }
+  const kx = man.width ? doc.width / man.width : 1;
+  let n = 0;
+  for (const L of man.layers || []) {
+    const data = files[dir + L.file];
+    if (!data) continue;
+    const { canvas } = await blobToCanvas(new Blob([data], { type: 'image/png' }));
+    const l = createImageLayer(canvas, { name: L.name || 'طبقة', x: ((L.x || 0) + canvas.width / 2) * kx, y: ((L.y || 0) + canvas.height / 2) * kx });
+    l.sx = l.sy = kx;
+    l.opacity = L.opacity ?? 1;
+    l.blend = L.blend || 'normal';
+    l.visible = L.visible !== false;
+    app.addLayer(l, { label: 'استيراد من برامجي' });
+    n++;
+  }
+  toast(`استُوردت ${n} طبقة من «${man.app || 'برامجي'}»`, { kind: 'ok' });
+  return n;
+}
+
 export async function generate(cfg, region, mask, prompt) {
   const W = region.width;
   const H = region.height;

@@ -196,7 +196,7 @@ export class WarpTool {
     if (!l || !l.visible) return;
     const hs = this.handlesScreen(l, vp);
     g.lineWidth = 1.5;
-    g.strokeStyle = '#4cc2ff';
+    g.strokeStyle = '#8db600';
     if (this.mode === 'perspective') {
       g.beginPath();
       hs.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
@@ -215,7 +215,7 @@ export class WarpTool {
         const grid = warpGrid(l);
         if (grid) {
           const m = layerMatrix(l);
-          g.strokeStyle = 'rgba(76,194,255,.35)';
+          g.strokeStyle = 'rgba(141,182,0,.35)';
           g.lineWidth = 1;
           const n = grid.nx + 1;
           g.beginPath();

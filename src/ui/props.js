@@ -31,9 +31,11 @@ export function section(title, body, { open = true, id } = {}) {
 }
 
 export class PropsPanel {
-  constructor(app, host) {
+  /** filter: دالة تعيد قائمة معرّفات الأقسام المسموحة (لصفحة العزل)، أو null للكل */
+  constructor(app, host, { filter = null, testid = 'props-panel' } = {}) {
     this.app = app;
-    this.el = h('div', { class: 'props-panel', 'data-testid': 'props-panel' });
+    this.filter = filter;
+    this.el = h('div', { class: 'props-panel', 'data-testid': testid });
     host.append(this.el);
     this.openState = {};
     app.on('select', () => this.render());
@@ -50,7 +52,7 @@ export class PropsPanel {
   signature() {
     const l = this.app.selected;
     if (!l) return 'none';
-    return l.id + ':' + sections.filter((s) => !s.when || s.when(l, this.app)).map((s) => s.id).join(',');
+    return l.id + ':' + (this.filter?.() || []).join('|') + ':' + sections.filter((s) => !s.when || s.when(l, this.app)).map((s) => s.id).join(',');
   }
 
   render() {
@@ -64,8 +66,10 @@ export class PropsPanel {
       this.el.append(docSection(app));
       return;
     }
-    this.el.append(basicSection(app, l));
+    const only = this.filter?.();
+    if (!only || only.includes('basic')) this.el.append(basicSection(app, l));
     for (const s of sections) {
+      if (only && !only.includes(s.id)) continue;
       if (s.when && !s.when(l, app)) continue;
       const body = s.build(l, app);
       if (!body) continue;

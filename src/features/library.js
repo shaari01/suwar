@@ -90,7 +90,7 @@ export async function addElementToDoc(app, id, at) {
   return l;
 }
 
-async function saveDialog(app, l) {
+export async function saveDialog(app, l) {
   let category = 'other';
   const name = h('input', { type: 'text', class: 'text', value: l.name, 'data-testid': 'el-name' });
   const chips = h('div', { class: 'chips', 'data-testid': 'el-cats' });
@@ -210,7 +210,7 @@ class LibraryPanel {
 }
 
 // ---------- النسخ الاحتياطي ----------
-async function exportLibrary() {
+export async function exportLibrary() {
   const items = await listElements();
   if (!items.length) return toast('المكتبة فارغة', { kind: 'warn' });
   const b = busy('جارِ تجهيز النسخة الاحتياطية…');
@@ -235,7 +235,7 @@ async function exportLibrary() {
   }
 }
 
-async function importLibrary(app) {
+export async function importLibrary(app) {
   const [f] = await pickFiles({ accept: '.lawha-lib,application/zip', multiple: false });
   if (!f) return;
   const b = busy('جارِ استيراد المكتبة…');

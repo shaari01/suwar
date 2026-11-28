@@ -9,7 +9,9 @@ import {
   FlipHorizontal2, Crop, Blend, Moon, Lasso, Paintbrush, Circle, Square, Tag, Upload, Share2, Film,
   CircleHelp, Aperture, Shapes, Group, Ungroup, Layers2, Focus, Waves, ScanLine, BoxSelect, Footprints,
   PersonStanding, SunMedium, Eraser as EraserIcon, LayoutGrid, MoreVertical, Smartphone, Monitor,
-  Type, Minus, Sticker, FileType, Package
+  Type, Minus, Sticker, FileType, Package, House, Wrench, ArrowDownToLine, Clipboard, FlipVertical2, BringToFront,
+  SendToBack, AlignCenter, Scaling, ChartColumn, Sunrise, History, Map as MapIcon, Keyboard, BookOpen, PanelRight,
+  SquareDashed, Expand
 } from 'lucide';
 
 const MAP = {
@@ -26,7 +28,11 @@ const MAP = {
   help: CircleHelp, aperture: Aperture, shapes: Shapes, groupIcon: Group, ungroup: Ungroup, layers2: Layers2,
   focus: Focus, waves: Waves, scan: ScanLine, boxSelect: BoxSelect, footprints: Footprints,
   person: PersonStanding, sunMedium: SunMedium, erase: EraserIcon, gridLayout: LayoutGrid, more: MoreVertical,
-  phone: Smartphone, monitor: Monitor, type: Type, minus: Minus, sticker: Sticker, font: FileType, package: Package
+  phone: Smartphone, monitor: Monitor, type: Type, minus: Minus, sticker: Sticker, font: FileType, package: Package,
+  home: House, wrench: Wrench, download: ArrowDownToLine, clipboard: Clipboard, flipV: FlipVertical2, bringFront: BringToFront,
+  sendBack: SendToBack, align: AlignCenter, scaling: Scaling, sunHalf: Contrast, levels: ChartColumn, fx: Star, sunDir: Sunrise,
+  bandage: Bandage, history: History, navigator: MapIcon, keyboard: Keyboard, guide: BookOpen, panel: PanelRight,
+  marquee: SquareDashed, fullscreen: Expand
 };
 
 export function icon(name, size = 26) {

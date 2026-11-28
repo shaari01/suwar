@@ -100,6 +100,18 @@ export class Renderer {
         return target;
       }
       if (!l.visible || (opts.skip && opts.skip.has(l.id))) continue;
+      // صفحة العزل: بقية اللوحة شفافة خلف الطبقة المعزولة
+      const fade = opts.fade && !opts.fade.keep.has(l.id) && l.type !== 'adjust' ? opts.fade.alpha : 1;
+      if (fade !== 1) {
+        if (fade <= 0.001) continue;
+        const t = mk(W, H);
+        this.composeList([l], t, doc, scale, { ...opts, fade: null });
+        g.save();
+        g.globalAlpha = fade;
+        g.drawImage(t, 0, 0);
+        g.restore();
+        continue;
+      }
       if (l.type === 'image') {
         const fxs = docSpaceEffects.filter((e) => e.applies(l));
         if (fxs.length) {
@@ -171,7 +183,7 @@ export class Renderer {
   }
 
   /** يرسم المستند كله بمقياس معيّن */
-  renderDoc(doc, { scale = 1, background = true, stopAt = null, skip = null, target = null } = {}) {
+  renderDoc(doc, { scale = 1, background = true, stopAt = null, skip = null, target = null, fade = null } = {}) {
     const W = Math.max(1, Math.round(doc.width * scale));
     const H = Math.max(1, Math.round(doc.height * scale));
     const out = target && target.width === W && target.height === H ? target : mk(W, H);
@@ -181,10 +193,12 @@ export class Renderer {
     g.globalAlpha = 1;
     g.clearRect(0, 0, W, H);
     if (background && doc.background) {
+      g.globalAlpha = fade ? fade.alpha : 1;
       g.fillStyle = doc.background;
       g.fillRect(0, 0, W, H);
+      g.globalAlpha = 1;
     }
-    this.composeList(doc.layers, out, doc, scale, { stopAt, skip, stopped: false });
+    this.composeList(doc.layers, out, doc, scale, { stopAt, skip, stopped: false, fade });
     return out;
   }
 }

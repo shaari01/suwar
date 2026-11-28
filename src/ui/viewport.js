@@ -47,11 +47,17 @@ export class Viewport {
     this.draw();
   }
 
+  fitZoom() {
+    const d = this.app.doc;
+    if (!this.cw) return this.zoom;
+    const pad = this.cw < 500 ? 10 : 24;
+    return Math.min((this.cw - pad * 2) / d.width, (this.ch - pad * 2) / d.height);
+  }
+
   fit() {
     const d = this.app.doc;
     if (!this.cw) return;
-    const pad = 24;
-    this.zoom = Math.min((this.cw - pad * 2) / d.width, (this.ch - pad * 2) / d.height);
+    this.zoom = this.fitZoom();
     this.tx = (this.cw - d.width * this.zoom) / 2;
     this.ty = (this.ch - d.height * this.zoom) / 2;
     this.app.emit('zoom', this.zoom);

@@ -64,7 +64,9 @@ export class App extends Emitter {
   /** نقطة حفظ للتراجع قبل أي تغيير */
   checkpoint(label) {
     // بداية «معاينة»: كل تعديل تأثيري يظهر مباشرة، ويبقى معلقًا حتى ✓ اعتماد أو ✗ إلغاء
-    if (!this.review && !NO_REVIEW.has(label)) {
+    if (this.iso) {
+      // داخل صفحة العزل: كل التغييرات معلّقة حتى ✓ أو ✕ في أعلى الصفحة
+    } else if (!this.review && !NO_REVIEW.has(label)) {
       this.review = { base: this.history.undoStack.length, label };
       this.emit('review');
     } else if (this.review) {
@@ -116,7 +118,7 @@ export class App extends Emitter {
   undo() {
     const s = this.history.undo(this.doc);
     if (s) this.restore(s);
-    if (this.review && this.history.undoStack.length <= this.review.base) {
+    if (this.review && !this.iso && this.history.undoStack.length <= this.review.base) {
       this.review = null;
       this.emit('review');
     }
@@ -141,7 +143,7 @@ export class App extends Emitter {
   }
 
   select(id) {
-    if (id !== this.doc.selectedId) this.acceptReview();
+    if (id !== this.doc.selectedId && !this.iso) this.acceptReview();
     this.doc.selectedId = id;
     this.emit('select');
     this.emit('layers');
@@ -181,7 +183,7 @@ export class App extends Emitter {
 
   setTool(name) {
     if (!this.tools[name]) return;
-    if (name !== this.toolName) this.acceptReview();
+    if (name !== this.toolName && !this.iso) this.acceptReview();
     const prev = this.tools[this.toolName];
     if (prev?.deactivate) prev.deactivate();
     this.toolName = name;
@@ -202,7 +204,7 @@ export class App extends Emitter {
     requestAnimationFrame(() => {
       this._renderQueued = false;
       try {
-        this.comp = this.renderer.renderDoc(this.doc, { scale: this.previewScale, target: this.comp });
+        this.comp = this.renderer.renderDoc(this.doc, { scale: this.previewScale, target: this.comp, fade: this.fadeOpts() });
       } catch (e) {
         console.error(e);
         this.emit('error', e);
@@ -212,8 +214,24 @@ export class App extends Emitter {
   }
 
   /** يرسم فورًا (للاختبارات والتصدير) */
+  /** في صفحة العزل: كل ما عدا الطبقة المعزولة (وظلالها ومجموعاتها) شفاف بنسبة قابلة للتعديل */
+  fadeOpts() {
+    const iso = this.iso;
+    if (!iso || !iso.layerId) return null;
+    const keep = new Set([iso.layerId]);
+    const walk = (list, anc) => {
+      for (const l of list) {
+        if (l.id === iso.layerId) anc.forEach((a) => keep.add(a));
+        if (l.type === 'shadow' && l.ref === iso.layerId) keep.add(l.id);
+        if (l.children) walk(l.children, [...anc, l.id]);
+      }
+    };
+    walk(this.doc.layers, []);
+    return { keep, alpha: iso.alpha };
+  }
+
   renderNow() {
-    this.comp = this.renderer.renderDoc(this.doc, { scale: this.previewScale, target: this.comp });
+    this.comp = this.renderer.renderDoc(this.doc, { scale: this.previewScale, target: this.comp, fade: this.fadeOpts() });
     this.emit('rendered');
     return this.comp;
   }
