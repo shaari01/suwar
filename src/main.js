@@ -18,6 +18,7 @@ import { getSetting, loadProject, requestPersist } from './core/store.js';
 import { features } from './features.js';
 import { CropTool } from './tools/crop.js';
 import { buildShell, applyTheme, settingsDialog } from './ui/shell.js';
+import { installTablet } from './ui/tablet.js';
 
 export const toolDefs = [
   { name: 'move', icon: 'move', label: 'نقل', key: 'v' },
@@ -123,6 +124,7 @@ async function boot() {
 
   // ---------- الواجهة (الجوال/التابلت/اللابتوب) ----------
   const shellApi = buildShell(app, { top, rail, stage, side, optBar, showSideTab: showTab, menuBtn: menuB, undoB, redoB });
+  const tabletApi = installTablet(app, { stage, side, top });
   app.showTab = (id) => app.showPanel(id);
   app.openSettings = () => settingsDialog(app);
 
@@ -188,6 +190,7 @@ async function boot() {
     app.setDoc(d);
   }
   app.setTool('move');
+  await tabletApi.init();
   await shellApi.init({ withHome: !/[?&]nohome/.test(location.search) });
   requestPersist();
   window.addEventListener('visibilitychange', () => {

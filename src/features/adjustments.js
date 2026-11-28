@@ -276,6 +276,7 @@ class AdjMaskTool {
     this.mode = 'brush'; // brush | radial | linear
     this.op = 'add';
     this.size = 120;
+    this.opacity = 100;
     this.stroke = null;
     this.wantsCoalesced = true;
   }
@@ -326,7 +327,8 @@ class AdjMaskTool {
     const s = this.stroke;
     const g = ctx2d(s.mask);
     g.globalCompositeOperation = this.op === 'add' ? 'source-over' : 'destination-out';
-    const r = this.size / 2 / this.app.viewport.zoom;
+    const r = (this.size / 2 / this.app.viewport.zoom) * (e.pr ?? 1);
+    g.globalAlpha = Math.max(0.02, (this.opacity ?? 100) / 100);
     const steps = Math.max(1, Math.ceil(Math.hypot(e.x - s.last.x, e.y - s.last.y) / (r * 0.25)));
     for (let i = 1; i <= steps; i++) {
       const x = s.last.x + ((e.x - s.last.x) * i) / steps;
@@ -340,6 +342,7 @@ class AdjMaskTool {
       g.arc(x, y, r, 0, Math.PI * 2);
       g.fill();
     }
+    g.globalAlpha = 1;
     s.last = e;
   }
   move(e) {

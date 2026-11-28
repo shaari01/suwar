@@ -1,7 +1,7 @@
 // هيكل الواجهة في الإصدار 2: برنامج واحد بثلاث واجهات تتبدل حسب الجهاز (المبادئ، القسم 1).
 // الجوال: تبويبات أسفل، فوقها شريط الطبقات، فوقه أدوات التبويب، وصفحة عزل بـ ✓ و✕.
 // التابلت واللابتوب: التبويبات أعلى، وأدوات التبويب في عمود جانبي، والطبقات والخصائص في الجانب الآخر.
-import { h, iconBtn, toast, modal, confirmDialog, selectBox, slider } from './dom.js';
+import { h, iconBtn, toast, modal, confirmDialog, selectBox, slider, toggle } from './dom.js';
 import { icon } from './icons.js';
 import { buildTabs } from './tabs.js';
 import { PropsPanel } from './props.js';
@@ -471,6 +471,8 @@ export async function settingsDialog(app) {
   const body = h('div', { class: 'form' },
     selectBox([['auto', 'تلقائي حسب الجهاز'], ['mobile', 'واجهة الجوال'], ['tablet', 'واجهة التابلت'], ['laptop', 'واجهة اللابتوب']], app.getUiPref(), (v) => app.setUiPref(v), { label: 'الواجهة', testid: 'set-ui' }),
     selectBox([['dark', 'داكنة (الافتراضي)'], ['light', 'فاتحة']], theme, async (v) => { await setSetting('theme', v); applyTheme(v); }, { label: 'السمة', testid: 'set-theme' }),
+    toggle('ضغط القلم يغيّر حجم الفرشاة (S Pen)', app.pressureOn !== false, (v) => app.setPressure?.(v), 'set-pressure'),
+    toggle('القلم يرسم فقط، والإصبع يحرّك العرض', !!app.penOnly, (v) => app.setPenOnly?.(v), 'set-penonly'),
     h('p', { class: 'hint' }, 'الإصدار ' + __APP_VERSION__ + ' — يعمل بلا إنترنت، وملفاتك على جهازك فقط.'));
   if (app.openGuide) body.append(iconBtn('guide', 'دليل الأدوات', () => app.openGuide(), { testid: 'set-guide' }));
   if (app.openShortcuts) body.append(iconBtn('keyboard', 'اختصارات لوحة المفاتيح', () => app.openShortcuts(), { testid: 'set-keys' }));

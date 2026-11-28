@@ -216,7 +216,8 @@ export class App extends Emitter {
   /** يرسم فورًا (للاختبارات والتصدير) */
   /** في صفحة العزل: كل ما عدا الطبقة المعزولة (وظلالها ومجموعاتها) شفاف بنسبة قابلة للتعديل */
   fadeOpts() {
-    const iso = this.iso;
+    // صفحة العزل (الجوال) أو زر «عزل الطبقة» (التابلت)
+    const iso = this.iso?.layerId ? this.iso : this.isolate;
     if (!iso || !iso.layerId) return null;
     const keep = new Set([iso.layerId]);
     const walk = (list, anc) => {

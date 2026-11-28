@@ -22,6 +22,7 @@ export class CutTool {
     this.op = 'add';
     this.size = 40; // بكسل على الشاشة
     this.hardness = 70;
+    this.opacity = 100; // شفافية الفرشاة (منزلق جانبي على التابلت)
     this.tolerance = 30;
     this.view = 'overlay';
     this.stroke = null;
@@ -129,7 +130,7 @@ export class CutTool {
   toLocal(e, l) {
     const inv = invertMatrix(layerMatrix(l));
     const [u, v] = applyMatrix(inv, e.x, e.y);
-    return { u, v };
+    return { u, v, pr: e.pr ?? 1 };
   }
 
   /** حجم الفرشاة بإحداثيات الأصل */
@@ -224,6 +225,9 @@ export class CutTool {
     const g = ctx2d(s.mask);
     g.globalCompositeOperation = this.op === 'add' ? 'source-over' : 'destination-out';
     const st = this.brushStamp(s.r);
+    g.globalAlpha = Math.max(0.02, (this.opacity ?? 100) / 100);
+    const pr0 = s.last.pr ?? 1;
+    const pr1 = p.pr ?? 1;
     const dist = Math.hypot(p.u - s.last.u, p.v - s.last.v);
     const step = Math.max(1, s.r * 0.25);
     const n = Math.max(1, Math.ceil(dist / step));
@@ -231,8 +235,11 @@ export class CutTool {
       const t = n ? i / n : 1;
       const x = s.last.u + (p.u - s.last.u) * t;
       const y = s.last.v + (p.v - s.last.v) * t;
-      g.drawImage(st, x - st.width / 2, y - st.height / 2);
+      const k = pr0 + (pr1 - pr0) * t; // ضغط القلم يصغّر الفرشاة
+      if (k === 1) g.drawImage(st, x - st.width / 2, y - st.height / 2);
+      else g.drawImage(st, x - (st.width * k) / 2, y - (st.height * k) / 2, st.width * k, st.height * k);
     }
+    g.globalAlpha = 1;
     s.last = p;
   }
 

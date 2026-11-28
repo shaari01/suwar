@@ -127,7 +127,7 @@ export class Viewport {
   makeEvt(e) {
     const { sx, sy } = this.localPoint(e);
     const p = this.toDoc(sx, sy);
-    return { x: p.x, y: p.y, sx, sy, pressure: e.pressure || 0.5, pointerType: e.pointerType, button: e.button, shift: e.shiftKey, alt: e.altKey, ctrl: e.ctrlKey || e.metaKey, raw: e };
+    return { x: p.x, y: p.y, sx, sy, pressure: e.pressure || 0.5, pr: e.pointerType === 'pen' && this.app.pressureOn !== false && e.pressure > 0 ? Math.max(0.08, Math.min(1, e.pressure * 1.25)) : 1, pointerType: e.pointerType, button: e.button, shift: e.shiftKey, alt: e.altKey, ctrl: e.ctrlKey || e.metaKey, raw: e };
   }
 
   onDown(e) {
@@ -145,7 +145,9 @@ export class Viewport {
       return;
     }
     if (this.pointers.size > 2) return;
-    const useHand = this.app.toolName === 'hand' || this.spaceDown || e.button === 1 || e.button === 2;
+    // «القلم يرسم فقط»: الإصبع يحرّك العرض ولا يرسم (التابلت مع S Pen)
+    const fingerPans = this.app.penOnly && e.pointerType === 'touch';
+    const useHand = this.app.toolName === 'hand' || this.spaceDown || e.button === 1 || e.button === 2 || fingerPans;
     if (useHand) {
       const { sx, sy } = this.localPoint(e);
       this.panning = { sx, sy, tx: this.tx, ty: this.ty };
