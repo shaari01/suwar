@@ -101,7 +101,15 @@ export class Viewport {
     c.addEventListener('wheel', (e) => {
       e.preventDefault();
       const { sx, sy } = this.localPoint(e);
-      if (e.ctrlKey || e.metaKey || !e.shiftKey) {
+      // اللابتوب مثل Photoshop: العجلة تمرّر، وCtrl مع العجلة يكبّر
+      if (this.app.ui === 'laptop' && !e.ctrlKey && !e.metaKey) {
+        if (e.shiftKey) this.tx -= e.deltaY || e.deltaX;
+        else {
+          this.tx -= e.deltaX;
+          this.ty -= e.deltaY;
+        }
+        this.draw();
+      } else if (e.ctrlKey || e.metaKey || !e.shiftKey) {
         const f = Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015));
         this.setZoom(this.zoom * f, sx, sy);
       } else {
@@ -147,7 +155,7 @@ export class Viewport {
     if (this.pointers.size > 2) return;
     // «القلم يرسم فقط»: الإصبع يحرّك العرض ولا يرسم (التابلت مع S Pen)
     const fingerPans = this.app.penOnly && e.pointerType === 'touch';
-    const useHand = this.app.toolName === 'hand' || this.spaceDown || e.button === 1 || e.button === 2 || fingerPans;
+    const useHand = this.app.toolName === 'hand' || this.spaceDown || e.button === 1 || (e.button === 2 && this.app.ui !== 'laptop') || fingerPans;
     if (useHand) {
       const { sx, sy } = this.localPoint(e);
       this.panning = { sx, sy, tx: this.tx, ty: this.ty };
@@ -234,6 +242,7 @@ export class Viewport {
     requestAnimationFrame(() => {
       this._drawQueued = false;
       this.drawNow();
+      this.app.emit('view');
     });
   }
 

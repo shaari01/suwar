@@ -19,6 +19,7 @@ import { features } from './features.js';
 import { CropTool } from './tools/crop.js';
 import { buildShell, applyTheme, settingsDialog } from './ui/shell.js';
 import { installTablet } from './ui/tablet.js';
+import { installLaptop } from './ui/laptop.js';
 
 export const toolDefs = [
   { name: 'move', icon: 'move', label: 'نقل', key: 'v' },
@@ -111,6 +112,8 @@ async function boot() {
 
   let activeTab = 'layers';
   const showTab = (id) => {
+    // اللابتوب: كل اللوحات مفتوحة معًا، فنكتفي بفتح قسمها إن كان مطويًا
+    if (document.body.dataset.ui === 'laptop' && app.showDock) return app.showDock(id);
     activeTab = id;
     for (const b of tabsBar.children) b.classList.toggle('on', b.dataset.tab === id);
     for (const t of sideTabs) t.el.style.display = t.id === id ? '' : 'none';
@@ -125,6 +128,7 @@ async function boot() {
   // ---------- الواجهة (الجوال/التابلت/اللابتوب) ----------
   const shellApi = buildShell(app, { top, rail, stage, side, optBar, showSideTab: showTab, menuBtn: menuB, undoB, redoB });
   const tabletApi = installTablet(app, { stage, side, top });
+  const laptopApi = installLaptop(app, { top, side, stage, panes, sideTabs, showSideTab: showTab });
   app.showTab = (id) => app.showPanel(id);
   app.openSettings = () => settingsDialog(app);
 
@@ -153,26 +157,6 @@ async function boot() {
   app.on('error', (e) => toast(e.message || String(e), { kind: 'error' }));
   syncHist();
 
-  // ---------- لوحة المفاتيح ----------
-  window.addEventListener('keydown', (e) => {
-    if (e.target.closest?.('input,textarea,select,[contenteditable]')) return;
-    const k = e.key.toLowerCase();
-    const mod = e.ctrlKey || e.metaKey;
-    if (mod && k === 'z' && !e.shiftKey) { e.preventDefault(); app.undo(); }
-    else if ((mod && k === 'y') || (mod && e.shiftKey && k === 'z')) { e.preventDefault(); app.redo(); }
-    else if (mod && k === 'j') { e.preventDefault(); duplicateLayer(app); }
-    else if (mod && k === 'e') { e.preventDefault(); exportDialog(app); }
-    else if (mod && k === 'o') { e.preventDefault(); importDialog(app); }
-    else if (mod && k === 's') { e.preventDefault(); app.saveNow().then(() => toast('حُفظ المشروع')); }
-    else if ((k === 'delete' || k === 'backspace') && app.selected) { e.preventDefault(); deleteLayer(app); }
-    else if (k === '0' && mod) { e.preventDefault(); app.viewport.fit(); }
-    else if (!mod && !e.altKey) {
-      const t = toolDefs.find((t) => t.key === k);
-      if (t) app.setTool(t.name);
-      else app.tool?.key?.(e);
-    }
-  });
-
   // ---------- فتح آخر مشروع ----------
   try {
     const last = await getSetting('lastProject');
@@ -191,6 +175,7 @@ async function boot() {
   }
   app.setTool('move');
   await tabletApi.init();
+  await laptopApi.init();
   await shellApi.init({ withHome: !/[?&]nohome/.test(location.search) });
   requestPersist();
   window.addEventListener('visibilitychange', () => {

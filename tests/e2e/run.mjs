@@ -77,6 +77,20 @@ function wrapTools(page) {
   const orig = page.getByTestId.bind(page);
   page.getByTestId = (id) => {
     const loc = orig(id);
+    const st = /^tab-(\w+)$/.exec(id);
+    if (st) {
+      // اللابتوب: اللوحات مرصوفة ومفتوحة، فالتبويب الجانبي يعني «افتح قسمه إن كان مطويًا»
+      return new Proxy(loc, {
+        get(t, k) {
+          if (k === 'click' || k === 'tap') return async (...a) => {
+            if ((await page.evaluate(() => document.body.dataset.ui)) === 'laptop') return page.evaluate((p) => __app.showDock(p), st[1]);
+            return t[k](...a);
+          };
+          const v = t[k];
+          return typeof v === 'function' ? v.bind(t) : v;
+        }
+      });
+    }
     const m = /^tool-(\w+)$/.exec(id);
     if (!m || !TOOL_TAB[m[1]]) return loc;
     return new Proxy(loc, {

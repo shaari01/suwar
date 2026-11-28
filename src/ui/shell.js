@@ -87,7 +87,8 @@ export function buildShell(app, parts) {
   function syncItems() {
     for (const [it, b] of itemBtns) {
       const iso = it.iso;
-      const on = iso ? app.toolName === iso.tool && (!iso.mode || (app.tools[iso.tool]?.mode === iso.mode)) && iso.tool !== 'move' : PRIMARY[it.id] && app.toolName === PRIMARY[it.id];
+      // الأداة المضغوطة آخرًا فقط (عدة عناصر قد تشترك في أداة واحدة)
+      const on = iso ? it === lastItem && app.toolName === iso.tool : PRIMARY[it.id] && app.toolName === PRIMARY[it.id] && (!lastItem?.iso || lastItem.iso.tool !== app.toolName);
       b.classList.toggle('on', !!on);
     }
   }
@@ -100,11 +101,21 @@ export function buildShell(app, parts) {
     if (id === 'home' && ui === 'mobile') return;
   }
   app.selectMainTab = selectTab;
+  /** تشغيل أداة أو أمر من سجل التبويبات بمعرّفه (للقوائم والاختصارات) */
+  app.runItem = (tabId, itemId) => {
+    const it = tabs.find((t) => t.id === tabId)?.items.find((i) => i.id === itemId);
+    if (!it) return;
+    if (activeTab !== tabId) selectTab(tabId);
+    return activate(it);
+  };
   app.on('tool', syncItems);
   app.on('tool-options', syncItems);
 
   // ---------- تشغيل أداة ----------
+  let lastItem = null;
   async function activate(it) {
+    lastItem = it;
+    syncItems();
     if (it.iso && ui === 'mobile') return enterIso(it);
     if (it.iso) {
       const { tool, mode, sections } = it.iso;
@@ -363,7 +374,7 @@ export function buildShell(app, parts) {
   function closeSheet() {
     document.body.classList.remove('sheet-open');
   }
-  app.showPanel = (id) => (ui === 'mobile' ? openSheet(id) : showSideTab(id));
+  app.showPanel = (id) => (ui === 'mobile' ? openSheet(id) : ui === 'laptop' && app.showDock ? app.showDock(id) : showSideTab(id));
   app.closeSheet = closeSheet;
 
   // ---------- ترتيب العناصر حسب الواجهة ----------
@@ -392,6 +403,7 @@ export function buildShell(app, parts) {
     }
     if (mode === 'mobile') isoBottom.prepend(optBar);
     renderStrip();
+    app.emit('ui', mode);
     requestAnimationFrame(() => app.viewport?.fit());
   }
   const relayout = () => applyUi(detectUi(uiPref));
