@@ -32,7 +32,8 @@ export function section(title, body, { open = true, id } = {}) {
 
 export class PropsPanel {
   /** filter: دالة تعيد قائمة معرّفات الأقسام المسموحة (لصفحة العزل)، أو null للكل */
-  constructor(app, host, { filter = null, testid = 'props-panel' } = {}) {
+  constructor(app, host, { filter = null, testid = 'props-panel', active = null } = {}) {
+    this.active = active;
     this.app = app;
     this.filter = filter;
     this.el = h('div', { class: 'props-panel', 'data-testid': testid });
@@ -51,8 +52,9 @@ export class PropsPanel {
 
   signature() {
     const l = this.app.selected;
-    if (!l) return 'none';
-    return l.id + ':' + (this.filter?.() || []).join('|') + ':' + sections.filter((s) => !s.when || s.when(l, this.app)).map((s) => s.id).join(',');
+    const off = this.active && !this.active() ? 'off:' : '';
+    if (!l) return off + 'none';
+    return off + (l?.id || '-') + ':' + (this.filter?.() || []).join('|') + ':' + sections.filter((s) => !s.when || s.when(l, this.app)).map((s) => s.id).join(',');
   }
 
   render() {
@@ -62,6 +64,7 @@ export class PropsPanel {
     // نحفظ حالة فتح الأقسام
     this.el.querySelectorAll('details[data-sec]').forEach((d) => (this.openState[d.dataset.sec] = d.open));
     this.el.replaceChildren();
+    if (this.active && !this.active()) return;
     if (!l) {
       this.el.append(docSection(app));
       return;

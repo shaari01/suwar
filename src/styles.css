@@ -405,3 +405,4 @@ body[data-ui=mobile].iso .isobottom .toolopts:empty { display: none; }
 :root[data-theme=light] .stage { background: #dcdcdc; }
 :root[data-theme=light] .zoombar, :root[data-theme=light] .reviewbar { background: rgba(255,255,255,.94); }
 :root[data-theme=light] .toast { background: #fff; }
+@media (max-width: 1000px) { body[data-ui=tablet] .mtab:not(.on) .lbl { display: none; } body[data-ui=tablet] .proj-name { max-width: 22vw; } }

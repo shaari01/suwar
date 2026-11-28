@@ -137,7 +137,7 @@ export function buildShell(app, parts) {
   const isoFade = slider({ label: 'شفافية بقية اللوحة', min: 0, max: 100, value: fadeVal.v, unit: '٪', testid: 'iso-fade', onInput: (v) => { fadeVal.v = v; if (app.iso) { app.iso.alpha = v / 100; app.requestRender(); } } });
   const isoBottom = h('section', { class: 'isobottom', 'data-testid': 'isobottom' }, optBar, isoProps, isoFade);
   // لوحة الخصائص المصغرة في العزل: أقسام الأداة فقط
-  isoPanel = new PropsPanel(app, isoProps, { filter: () => app.iso?.sections || null, testid: 'iso-props' });
+  isoPanel = new PropsPanel(app, isoProps, { filter: () => app.iso?.sections || [], testid: 'iso-props', active: () => !!app.iso });
 
   function enterIso(it) {
     const iso = it.iso;

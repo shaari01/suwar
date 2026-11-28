@@ -102,7 +102,7 @@ async function boot() {
   const layersPane = h('div', { class: 'pane', 'data-pane': 'layers' });
   const propsPane = h('div', { class: 'pane', 'data-pane': 'props' });
   app.layersPanel = new LayersPanel(app, layersPane);
-  new PropsPanel(app, propsPane);
+  new PropsPanel(app, propsPane, { active: () => !app.iso });
   sideTabs.unshift({ id: 'layers', label: 'الطبقات', icon: 'layers', el: layersPane }, { id: 'props', label: 'الخصائص', icon: 'sliders', el: propsPane });
 
   // ---------- المراحل الإضافية ----------

@@ -71,6 +71,24 @@ async function fixture(page, kind, w = 800, h = 600) {
   return p;
 }
 
+// الإصدار 2: الأدوات داخل التبويبات الرئيسية، فالضغط على tool-x يفتح تبويبها أولًا
+const TOOL_TAB = { move: 'edit', hand: 'edit', warp: 'edit', crop: 'edit', cut: 'select', retouch: 'repair', generate: 'repair', harmony: 'harmony', adjmask: 'adjust', text: 'text' };
+function wrapTools(page) {
+  const orig = page.getByTestId.bind(page);
+  page.getByTestId = (id) => {
+    const loc = orig(id);
+    const m = /^tool-(\w+)$/.exec(id);
+    if (!m || !TOOL_TAB[m[1]]) return loc;
+    return new Proxy(loc, {
+      get(t, k) {
+        if (k === 'click' || k === 'tap') return async (...a) => { await orig('mtab-' + TOOL_TAB[m[1]]).click(); return t[k](...a); };
+        const v = t[k];
+        return typeof v === 'function' ? v.bind(t) : v;
+      }
+    });
+  };
+}
+
 try { (await import('node:child_process')).execSync('pkill -f "vite preview"'); } catch {}
 const server = await startServer();
 // لغة UTF-8 حتى تُحفظ أسماء الملفات العربية كما هي (بدونها يسمّي Chromium الملف «download»)
@@ -85,9 +103,10 @@ for (const f of files) {
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    wrapTools(page);
     const t0 = Date.now();
     try {
-      await page.goto(base);
+      await page.goto(base + (mod.withHome ? '' : '?nohome'));
       await page.waitForFunction(() => document.body.classList.contains('ready'), null, { timeout: 20000 });
       await fn({ page, ctx, base, assert, fixture: (k, w, h) => fixture(page, k, w, h), shot: (n) => page.screenshot({ path: join(out, `${f.replace('.mjs', '')}-${n}.png`) }), out });
       const bad = errors.filter((e) => !/favicon|Failed to load resource/.test(e));
