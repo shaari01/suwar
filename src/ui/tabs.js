@@ -163,6 +163,8 @@ export function buildTabs(app) {
       } },
       { id: 'library', icon: 'library', label: 'العناصر', tip: 'مكتبة العناصر المقصوصة', run: () => app.showPanel('library') },
       { id: 'assets', icon: 'sticker', label: 'موادي', tip: 'خطوطي ومرشحاتي وملصقاتي', run: async () => (await import('../features/assets.js')).assetsDialog(app) },
+      { id: 'guide', icon: 'guide', label: 'دليل الأدوات', tip: 'كل تبويب وأدواته ووظيفة كل أداة واختصارها', key: 'F1', run: () => app.openGuide?.() },
+      { id: 'settings', icon: 'settings', label: 'الإعدادات', tip: 'الواجهة والسمة والقلم والاختصارات', run: () => app.openSettings?.() },
       { id: 'exit', icon: 'x', label: 'إنهاء', tip: 'حفظ المشروع والعودة إلى الشاشة الأم', run: () => exitApp(app) }
     ] },
     { id: 'edit', icon: 'wrench', label: 'تعديل', items: [

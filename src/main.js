@@ -20,6 +20,7 @@ import { CropTool } from './tools/crop.js';
 import { buildShell, applyTheme, settingsDialog } from './ui/shell.js';
 import { installTablet } from './ui/tablet.js';
 import { installLaptop } from './ui/laptop.js';
+import { openGuide } from './ui/guide.js';
 
 export const toolDefs = [
   { name: 'move', icon: 'move', label: 'نقل', key: 'v' },
@@ -131,6 +132,7 @@ async function boot() {
   const laptopApi = installLaptop(app, { top, side, stage, panes, sideTabs, showSideTab: showTab });
   app.showTab = (id) => app.showPanel(id);
   app.openSettings = () => settingsDialog(app);
+  app.openGuide = () => openGuide(app);
 
   // ---------- الأدوات ----------
   const syncTool = () => {

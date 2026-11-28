@@ -8,12 +8,14 @@
     "preview": "vite preview --port 4173 --strictPort",
     "test": "vitest run",
     "test:e2e": "node tests/e2e/run.mjs",
+    "guide": "vite build && node scripts/make-guide.mjs",
     "prebuild": "node scripts/copy-ort.mjs",
     "predev": "node scripts/copy-ort.mjs"
   },
   "author": "",
   "license": "ISC",
   "devDependencies": {
+    "docx": "^9.16.2",
     "jsdom": "^31.0.1",
     "vite": "^5.4.21",
     "vite-plugin-pwa": "^0.21.2",

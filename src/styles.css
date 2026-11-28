@@ -540,3 +540,16 @@ body[data-ui=tablet] [data-testid=layer-style] { width: min(560px, 92vw); max-he
 body[data-ui=tablet] .ls-side { width: 170px; }
 body[data-ui=mobile] .ls-item { min-height: 42px; font-size: 14px; }
 .gm-prev { height: 22px; border-radius: 6px; border: 1px solid var(--line); margin-bottom: 6px; }
+
+/* دليل الأدوات */
+.guide { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; max-height: 62dvh; overflow-y: auto; }
+.guide-sec h3 { display: flex; align-items: center; gap: 6px; font-size: 15px; color: var(--accent); margin: 6px 0 4px; }
+.guide-p { margin: 2px 0 6px; font-size: 13px; line-height: 1.7; }
+.guide-row { display: flex; align-items: center; gap: 10px; padding: 5px 4px; border-bottom: 1px solid var(--line); }
+.guide-ic { width: 30px; height: 30px; flex-shrink: 0; display: grid; place-items: center; border-radius: 8px; background: var(--panel2); color: var(--accent); }
+.guide-t { flex: 1; display: flex; flex-direction: column; font-size: 13px; line-height: 1.5; }
+.guide-t span { color: var(--muted); font-size: 12px; }
+.guide-k { direction: ltr; font-family: system-ui, sans-serif; font-size: 11px; border: 1px solid var(--line); border-radius: 5px; padding: 1px 6px; background: var(--panel2); white-space: nowrap; }
+.guide-dl { margin-top: 6px; }
+.guide-dl a { text-decoration: none; display: inline-flex; align-items: center; }
+[data-testid=guide-search] { width: 100%; box-sizing: border-box; }

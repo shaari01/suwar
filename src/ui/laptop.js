@@ -57,6 +57,7 @@ export function buildCommands(app) {
   add('view.panels', 'إظهار أو طي اللوحات', () => document.querySelector('[data-testid=side-toggle]')?.click(), 'Tab', 'عرض');
   add('app.keys', 'اختصارات لوحة المفاتيح', () => shortcutsDialog(app), 'Ctrl+K', 'عام');
   add('app.settings', 'الإعدادات', () => app.openSettings?.(), '', 'عام');
+  add('app.guide', 'دليل الأدوات', () => app.openGuide?.(), 'F1', 'عام');
   return cmds;
 }
 
@@ -192,7 +193,7 @@ function buildMenus(app) {
   const L = (label, run, key = '', id) => ({ label, run, key, id });
   return [
     { id: 'file', label: 'ملف', items: [c('home.new'), c('home.import'), L('مشاريعي…', () => projectsDialog(app), '', 'projects'), null, c('home.save'), c('home.saveas'), null, c('home.export'), c('home.export-prog'), c('home.import-prog'), null, L('الشاشة الأم', () => app.showHome(), '', 'home'), L('إغلاق المشروع', () => app.closeProjectTab?.(app.doc.id), '', 'close')] },
-    { id: 'edit', label: 'تحرير', items: [c('edit.undo'), c('edit.redo'), null, c('edit.copy'), c('edit.paste'), c('edit.dup'), c('edit.del'), null, c('edit.persp'), c('edit.puppet'), null, c('home.assets'), c('app.keys'), c('app.settings')] },
+    { id: 'edit', label: 'تحرير', items: [c('edit.undo'), c('edit.redo'), null, c('edit.copy'), c('edit.paste'), c('edit.dup'), c('edit.del'), null, c('edit.persp'), c('edit.puppet'), null, c('home.assets'), c('app.keys'), c('app.settings'), c('app.guide')] },
     { id: 'image', label: 'صورة', items: [c('edit.canvas'), c('edit.crop'), c('edit.fliph'), c('edit.flipv'), c('edit.flatten'), null, c('edit.fit'), c('view.zoom100'), c('view.zoomin'), c('view.zoomout'), null, ...tab('harmony'), null, ...tab('repair')] },
     { id: 'layer', label: 'طبقة', items: [c('layer.new'), c('edit.dup'), c('edit.del'), null, c('layer.blend'), null, c('edit.merge'), c('edit.group'), c('edit.front'), c('edit.back'), c('edit.align'), null, L('تسطيح الطبقة', () => rasterizeLayer(app), '', 'rasterize'), L('عزل الطبقة', () => app.setIsolate?.(!app.isolate), '', 'isolate'), null, ...tab('text')] },
     { id: 'select', label: 'تحديد', items: tab('select') },
