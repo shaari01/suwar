@@ -553,3 +553,119 @@ body[data-ui=mobile] .ls-item { min-height: 42px; font-size: 14px; }
 .guide-dl { margin-top: 6px; }
 .guide-dl a { text-decoration: none; display: inline-flex; align-items: center; }
 [data-testid=guide-search] { width: 100%; box-sizing: border-box; }
+
+/* ============================== نموذج «كلمة» (التصحيحات الموحّدة v3 والرسالة 4) ============================== */
+/* §2 أيقونات فقط: 20px داخل مساحة لمس 36px، بلا كلمات، والنشط بلون البرنامج */
+:root { --ic: 20px; --hit: 36px; }
+.hint, p.hint, small.hint, .rv-lbl { display: none !important; }
+.toolopts, .zoombar { display: none !important; }
+.btn.tb, .btn.mtab, .btn.titem, .btn.cmd, .isotop .btn, .multibar .btn, .lenspop .btn, .twbar .btn, .home-head .btn, .sheet-close {
+  min-width: var(--hit); min-height: var(--hit); max-height: var(--hit); width: var(--hit); padding: 0; flex: none;
+  display: grid; place-items: center; background: transparent; border-color: transparent; border-radius: 9px; color: var(--text); }
+.btn.tb .ic, .btn.mtab .ic, .btn.titem .ic, .btn.cmd .ic, .isotop .btn .ic, .multibar .btn .ic { width: var(--ic); height: var(--ic); }
+.btn.tb.on, .btn.titem.on, .btn.cmd.on, .isotop .btn.on { color: var(--accent); background: transparent; }
+.btn.mtab.on { color: var(--accent); box-shadow: inset 0 -2px 0 var(--accent); background: transparent; }
+.btn.tb:hover:not(:disabled), .btn.titem:hover, .btn.cmd:hover, .btn.mtab:hover { background: var(--panel2); }
+
+/* §3 الشريط العلوي: البيت وحده يسارًا، والباقي يمينًا */
+.topbar { min-height: 40px; padding: 2px 6px; padding-top: max(2px, env(safe-area-inset-top)); gap: 2px; }
+.topbar .tb-actions { gap: 0; }
+.homeb { color: var(--accent) !important; }
+.catbar { display: flex; gap: 2px; align-items: center; }
+
+/* العمود الجانبي (تابلت ولابتوب) */
+body:not([data-ui=mobile]) .toolrail { width: 48px; padding: 4px; align-items: center; gap: 2px; }
+
+/* §6 الجوال من الأسفل: التبويبات، الطبقات، الأدوات، ثم العمل */
+.bottombar { display: none; }
+body[data-ui=mobile] .bottombar { display: flex; flex-direction: column; flex: none; background: var(--panel); border-top: 1px solid var(--line); }
+body[data-ui=mobile] .toolrail { min-height: 0; padding: 1px 4px; border: 0; gap: 0; justify-content: flex-start; }
+body[data-ui=mobile] .catbar { justify-content: space-around; border-top: 1px solid var(--line); padding: 0 4px env(safe-area-inset-bottom); }
+body[data-ui=mobile] .layerstrip { min-height: 0; gap: 4px; padding: 2px 6px; background: var(--panel); }
+.ls-add { width: 32px; height: 36px; min-height: 0; padding: 0; flex: none; }
+.ls-card { width: 44px; height: 44px; }
+.ls-thumb { width: 40px; height: 40px; }
+.ls-fx { position: absolute; bottom: 1px; left: 2px; font-size: 9px; font-weight: 700; color: var(--accent); line-height: 1; }
+body.multisel .ls-card.sel .ls-thumb { outline: 2px dashed var(--accent); }
+
+/* §9 التحديد المتعدد: شريطه مكان صف الأدوات */
+.multibar { display: none; }
+body.multisel .multibar { display: flex; overflow-x: auto; gap: 0; padding: 1px 4px; scrollbar-width: none; }
+body.multisel .toolrail { display: none !important; }
+.multibar .btn:first-child { color: var(--accent); }
+
+/* §6 صفحة العزل */
+.isotop, .isodock { display: none; }
+body.iso .isotop { display: flex; align-items: center; gap: 2px; direction: ltr; padding: 2px 6px; padding-top: max(2px, env(safe-area-inset-top)); background: var(--panel); border-bottom: 1px solid var(--line); flex: none; }
+body.iso .isotop .spacer { flex: 1; }
+.isono { color: var(--danger) !important; }
+.isook { color: #121212 !important; background: var(--accent) !important; }
+body.iso .isodock { display: block; flex: none; background: var(--panel); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); max-height: 20vh; overflow-y: auto; }
+body[data-ui=mobile].iso .topbar, body[data-ui=mobile].iso .bottombar, body.iso .reviewbar { display: none !important; }
+.cmdpanel { display: flex; flex-direction: column; }
+.cmdrow { display: flex; overflow-x: auto; scrollbar-width: none; padding: 1px 4px; gap: 0; }
+.cmdrow::-webkit-scrollbar { display: none; }
+.cmdrow .btn.ghostcmd { color: var(--muted); border-inline-end: 1px solid var(--line); border-radius: 0; }
+.cmdopts { padding: 2px 10px; }
+.cmdopts[hidden] { display: none; }
+.cmdopts .slider { grid-template-columns: 1fr 40px; gap: 0 6px; }
+.cmdopts .slider .slbl, .cmdopts .field > span:first-child, .cmdopts label > span:first-child { display: none; }
+.cmdopts .slider input { grid-column: 1; grid-row: 1; height: 26px; }
+.cmdopts .slider .sval { grid-column: 2; grid-row: 1; font-size: 12px; }
+.cmdopts select { height: 30px; min-height: 30px; font-size: 13px; width: 100%; }
+/* التابلت واللابتوب: الأوامر نفسها تطفو بجانب الأداة */
+.cmdfloat { position: fixed; z-index: 46; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 28px rgba(0,0,0,.45); padding: 4px; width: min(360px, 92vw); }
+.cmdfloat .cmdrow { flex-wrap: wrap; }
+
+/* §8 القائمة السياقية: صغيرة، أيقونة وكلمة، قرب الإصبع */
+.ctxmenu { position: fixed; z-index: 70; width: max-content; max-width: 70vw; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 3px; box-shadow: 0 10px 30px rgba(0,0,0,.45); display: flex; flex-direction: column; }
+.ctxmenu .cmi { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 2px 10px 2px 8px; border: 0; background: transparent; border-radius: 8px; font-size: 13.5px; text-align: start; color: var(--text); }
+.ctxmenu .cmi:hover:not(:disabled) { background: var(--panel2); }
+.ctxmenu .cmi .ic { width: 18px; height: 18px; color: var(--accent); }
+.ctxmenu hr { border: 0; border-top: 1px solid var(--line); margin: 3px 0; }
+.ctxmenu kbd { margin-inline-start: auto; padding-inline-start: 14px; font-size: 11px; color: var(--muted); direction: ltr; font-family: system-ui, sans-serif; }
+.tipbubble { position: fixed; z-index: 80; background: #111; color: #fff; padding: 4px 10px; border-radius: 10px; font-size: 13px; pointer-events: none; }
+
+/* العدسة */
+.lenspop { position: fixed; z-index: 95; inset-inline: 8px; margin-inline: auto; max-width: 440px; display: flex; align-items: center; gap: 4px; padding: 6px 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.45); }
+.lenspop input[type=range] { flex: 1; min-width: 80px; accent-color: var(--accent); }
+.lenspop b { min-width: 46px; text-align: center; font-size: 13px; }
+
+/* §5 البيت = الشاشة الأولى */
+.home-head { justify-content: flex-start; min-height: 36px; margin-bottom: 6px; }
+.strows { display: flex; flex-direction: column; gap: 2px; margin-bottom: 14px; }
+.strow { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 4px 12px; border: 0; border-radius: 10px; background: transparent; color: var(--text); font-size: 15.5px; text-align: start; }
+.strow:hover { background: var(--panel2); }
+.strow .ic { color: var(--accent); width: 20px; height: 20px; }
+
+/* ▶ المعاينة وعلامة الإيماءة */
+.previewscreen { position: fixed; inset: 0; z-index: 90; background: #000; display: grid; place-items: center; cursor: zoom-out; }
+.previewscreen .pv-img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.gflash { position: fixed; z-index: 92; left: 50%; top: 42%; transform: translate(-50%, -50%); width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: #000a; color: #fff; font-size: 22px; pointer-events: none; animation: gflash .6s ease-out forwards; }
+@keyframes gflash { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.7); } 25% { opacity: 1; transform: translate(-50%, -50%) scale(1); } 100% { opacity: 0; } }
+
+/* الرسالة 4، البند 2: نافذة النص فوق لوحة المفاتيح */
+.textwin { position: fixed; left: 0; right: 0; bottom: 0; z-index: 85; background: var(--panel); border-top: 2px solid var(--accent); box-shadow: 0 -8px 24px rgba(0,0,0,.45); padding: 6px 8px 2px; display: flex; flex-direction: column; gap: 2px; }
+.textwin .twta { width: 100%; resize: none; overflow-y: auto; min-height: 0; border: 1px solid var(--line); border-radius: 10px; background: #fbf8f1; color: #1b1b1b; font-size: 22px; line-height: 1.6; padding: 4px 10px; user-select: text; }
+.textwin .twbar { display: flex; align-items: center; direction: ltr; }
+.textwin .twbar .spacer { flex: 1; }
+.textwin .twok { color: #121212 !important; background: var(--accent) !important; }
+.textwin .twno { color: var(--danger) !important; }
+
+/* الرسالة 4، البند 3: ثلاثة منزلقات رفيعة (الصبغة، والتشبع، والإضاءة) ومربع اللون */
+.colorpick { display: flex; align-items: center; gap: 8px; min-height: 0; position: relative; flex-wrap: wrap; }
+.colorsq { flex: none; width: 26px; height: 26px; border-radius: 6px; border: 1px solid var(--line); padding: 0; cursor: default; box-shadow: inset 0 0 0 1px rgba(255,255,255,.15); }
+body[data-ui=laptop] .colorsq { cursor: pointer; }
+.hslbars { flex: 1; min-width: 120px; display: flex; flex-direction: column; gap: 9px; padding: 4px 0; }
+.hsltrack { position: relative; height: 8px; border-radius: 4px; touch-action: pan-y; cursor: pointer; }
+.hsltrack::before { content: ''; position: absolute; inset: -7px 0; }
+.hslknob { position: absolute; top: 50%; width: 12px; height: 16px; transform: translateY(-50%); border-radius: 5px; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.6); pointer-events: none; left: 0; margin-left: -6px; }
+.hexin { width: 90px; height: 26px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); font: 13px monospace; padding: 0 6px; }
+.cmdopts .colorpick { padding: 2px 0; }
+.colorfield { display: flex; flex-direction: column; gap: 2px; }
+
+/* قائمة الخطوط */
+.fontrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 4px 10px; border: 0; border-bottom: 1px solid var(--line); background: transparent; color: var(--text); font-size: 20px; text-align: start; width: 100%; }
+.fontrow.on { color: var(--accent); }
+body[data-ui] .btn.mtab { min-width: var(--hit); min-height: var(--hit); max-height: var(--hit); width: var(--hit); flex: none; padding: 0; gap: 0; font-size: 0; }
+body.textwin-open .reviewbar { display: none !important; }

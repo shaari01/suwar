@@ -138,21 +138,106 @@ export class Viewport {
     return { x: p.x, y: p.y, sx, sy, pressure: e.pressure || 0.5, pr: e.pointerType === 'pen' && this.app.pressureOn !== false && e.pressure > 0 ? Math.max(0.08, Math.min(1, e.pressure * 1.25)) : 1, pointerType: e.pointerType, button: e.button, shift: e.shiftKey, alt: e.altKey, ctrl: e.ctrlKey || e.metaKey, raw: e };
   }
 
+  // ---------- الإيماءات (التصحيحات الموحّدة §4) ----------
+  // نقرة بإصبعين = تراجع، وبثلاثة = تقدّم، وقرصة سريعة = ملاءمة، وقرصة بطيئة = تكبير،
+  // وإصبعان على الصورة المحددة = تحجيم وتدوير، وضغط مطوّل بإصبع = القائمة السياقية.
+  gesturesOn() {
+    return this.app.gestures !== false;
+  }
+  tapTrack(e) {
+    if (e.pointerType !== 'touch') return;
+    if (this.pointers.size === 1) {
+      clearTimeout(this.longT);
+      this.tap = { t: performance.now(), n: 1, start: new Map([[e.pointerId, [e.clientX, e.clientY]]]), moved: false };
+      this.longT = setTimeout(() => {
+        const t = this.tap;
+        if (!t || t.moved || t.n !== 1 || this.pointers.size !== 1 || !this.gesturesOn()) return;
+        t.long = true;
+        this.cancelStroke();
+        this.panning = null;
+        navigator.vibrate?.(15);
+        const { sx, sy } = this.localPoint(e);
+        const p = this.toDoc(sx, sy);
+        this.app.emit('longpress', { x: p.x, y: p.y, clientX: e.clientX, clientY: e.clientY, pointerType: 'touch' });
+      }, 550);
+    } else if (this.tap) {
+      this.tap.n = Math.max(this.tap.n, this.pointers.size);
+      this.tap.start.set(e.pointerId, [e.clientX, e.clientY]);
+      clearTimeout(this.longT);
+    }
+  }
+  tapMove(e) {
+    const t = this.tap;
+    if (!t) return;
+    const p = t.start.get(e.pointerId);
+    if (p && Math.hypot(e.clientX - p[0], e.clientY - p[1]) > 12) {
+      t.moved = true;
+      clearTimeout(this.longT);
+    }
+  }
+  tapEnd() {
+    const t = this.tap;
+    if (!t) return null;
+    if (this.pointers.size) return t.long ? 'long' : null;
+    this.tap = null;
+    clearTimeout(this.longT);
+    if (t.long) return 'long';
+    if (!this.gesturesOn() || t.moved || performance.now() - t.t > 300) return null;
+    if (t.n === 2) {
+      if (this.app.iso && this.app.history.undoStack.length <= this.app.iso.base) return null;
+      this.app.undo();
+      flash('↶');
+      return 'undo';
+    }
+    if (t.n === 3) {
+      this.app.redo();
+      flash('↷');
+      return 'redo';
+    }
+    return null;
+  }
+  cancelStroke() {
+    if (!this.toolActive) return;
+    this.toolActive = false;
+    const t = this.app.tool;
+    if (t?.cancel) t.cancel();
+    else t?.up?.(this.makeEvt({ clientX: 0, clientY: 0, pointerType: 'touch' }));
+  }
+  /** إصبعان على الصورة المحددة (أداة التحديد): تحجيم وتدوير ونقل معًا */
+  elementPinch(a, b) {
+    const app = this.app;
+    const l = app.selected;
+    if (!this.gesturesOn() || app.toolName !== 'move' || !l || l.type !== 'image' || l.locked || !app.tools.move?.hitTest) return null;
+    const pa = this.toDoc(a.sx, a.sy);
+    const pb = this.toDoc(b.sx, b.sy);
+    const pc = this.toDoc((a.sx + b.sx) / 2, (a.sy + b.sy) / 2);
+    const on = (p) => app.tools.move.hitTest(p.x, p.y)?.id === l.id;
+    if (!(on(pa) || on(pb) || on(pc))) return null;
+    return { l, d0: Math.hypot(a.sx - b.sx, a.sy - b.sy) || 1, ang0: Math.atan2(b.sy - a.sy, b.sx - a.sx), c0: pc, x0: l.x, y0: l.y, sx0: l.sx, sy0: l.sy, rot0: l.rot, began: false };
+  }
+
   onDown(e) {
     this.canvas.setPointerCapture(e.pointerId);
     this.pointers.set(e.pointerId, this.localPoint(e));
+    this.tapTrack(e);
+    if (this.pointers.size === 1) this.lastPinch = null;
     if (this.pointers.size === 2) {
       // بدء التكبير بإصبعين: نلغي ضربة الأداة إن بدأت
-      if (this.toolActive) {
-        this.app.tool?.cancel ? this.app.tool.cancel() : this.app.tool?.up?.(this.makeEvt(e));
-        this.toolActive = false;
-      }
+      this.cancelStroke();
       this.panning = null;
       const [a, b] = [...this.pointers.values()];
-      this.pinch = { d: Math.hypot(a.sx - b.sx, a.sy - b.sy), cx: (a.sx + b.sx) / 2, cy: (a.sy + b.sy) / 2, zoom: this.zoom, tx: this.tx, ty: this.ty };
+      this.pinch = { d: Math.hypot(a.sx - b.sx, a.sy - b.sy), cx: (a.sx + b.sx) / 2, cy: (a.sy + b.sy) / 2, zoom: this.zoom, tx: this.tx, ty: this.ty, t0: performance.now(), k: 1, el: e.pointerType === 'touch' ? this.elementPinch(a, b) : null };
       return;
     }
-    if (this.pointers.size > 2) return;
+    if (this.pointers.size > 2) {
+      // الإصبع الثالث: تبقى النقرة (تقدّم) ولا يتغيّر العرض
+      if (this.pinch) Object.assign(this, { zoom: this.pinch.zoom, tx: this.pinch.tx, ty: this.pinch.ty });
+      if (this.pinch?.el?.began) this.undoElement(this.pinch.el);
+      this.lastPinch = this.pinch || this.lastPinch;
+      this.pinch = null;
+      this.draw();
+      return;
+    }
     // «القلم يرسم فقط»: الإصبع يحرّك العرض ولا يرسم (التابلت مع S Pen)
     const fingerPans = this.app.penOnly && e.pointerType === 'touch';
     const useHand = this.app.toolName === 'hand' || this.spaceDown || e.button === 1 || (e.button === 2 && this.app.ui !== 'laptop') || fingerPans;
@@ -169,14 +254,52 @@ export class Viewport {
     }
   }
 
+  undoElement(g) {
+    const l = g.l;
+    Object.assign(l, { x: g.x0, y: g.y0, sx: g.sx0, sy: g.sy0, rot: g.rot0 });
+    this.app.history.undoStack.pop();
+    this.app.history.emit();
+    g.began = false;
+    this.app.changed({ save: false, structure: false });
+  }
+
   onMove(e) {
     if (this.pointers.has(e.pointerId)) this.pointers.set(e.pointerId, this.localPoint(e));
+    this.tapMove(e);
+    if (this.tap?.long) return;
     if (this.pinch && this.pointers.size >= 2) {
       const [a, b] = [...this.pointers.values()];
       const d = Math.hypot(a.sx - b.sx, a.sy - b.sy);
       const cx = (a.sx + b.sx) / 2;
       const cy = (a.sy + b.sy) / 2;
       const p = this.pinch;
+      p.k = d / (p.d || 1);
+      if (this.tap && Math.abs(p.k - 1) > 0.08) this.tap.moved = true;
+      if (p.el) {
+        const g = p.el;
+        const k = (d || 1) / g.d0;
+        const rot = Math.atan2(b.sy - a.sy, b.sx - a.sx) - g.ang0;
+        if (!g.began && (Math.abs(k - 1) > 0.03 || Math.abs(rot) > 0.03 || this.tap?.moved)) {
+          this.app.checkpoint('تحجيم وتدوير');
+          g.began = true;
+          if (this.tap) this.tap.moved = true;
+        }
+        if (!g.began) return;
+        const c = this.toDoc(cx, cy);
+        const l = g.l;
+        l.sx = g.sx0 * k;
+        l.sy = g.sy0 * k;
+        l.rot = g.rot0 + rot;
+        // يدور ويتحجّم حول نقطة البداية بين الإصبعين، ثم يتبعهما
+        const ox = g.x0 - g.c0.x;
+        const oy = g.y0 - g.c0.y;
+        const cs = Math.cos(rot) * k;
+        const sn = Math.sin(rot) * k;
+        l.x = c.x + cs * ox - sn * oy;
+        l.y = c.y + sn * ox + cs * oy;
+        this.app.changed({ save: false, structure: false });
+        return;
+      }
       const z = Math.max(0.02, Math.min(32, p.zoom * (d / p.d)));
       // نقطة المستند تحت المركز الأصلي تبقى تحت المركز الجديد
       const docX = (p.cx - p.tx) / p.zoom;
@@ -207,10 +330,36 @@ export class Viewport {
 
   onUp(e, cancelled) {
     this.pointers.delete(e.pointerId);
-    if (this.pinch) {
-      if (this.pointers.size < 2) this.pinch = null;
+    const g = this.tapEnd();
+    if (g === 'long') {
+      this.panning = null;
       return;
     }
+    if (g === 'undo' || g === 'redo') {
+      // نقرة بأصابع: لا يتغيّر العرض
+      const p = this.lastPinch;
+      if (p) Object.assign(this, { zoom: p.zoom, tx: p.tx, ty: p.ty });
+      this.lastPinch = null;
+      this.pinch = null;
+      this.draw();
+      return;
+    }
+    if (this.pinch) {
+      if (this.pointers.size < 2) {
+        const p = this.pinch;
+        this.pinch = null;
+        this.lastPinch = p;
+        if (p.el?.began) this.app.changed();
+        else if (!p.el && this.gesturesOn() && performance.now() - p.t0 < 300 && (p.k > 1.25 || p.k < 0.8)) {
+          this.fit();
+          flash('⤢');
+        }
+        // يبقى إصبع واحد: لا يبدأ ضربة ولا تحريكًا
+        this.pointers.clear();
+      }
+      return;
+    }
+    if (g === 'redo' || g === 'undo') return;
     if (this.panning) {
       this.panning = null;
       return;
@@ -273,4 +422,14 @@ export class Viewport {
       g.restore();
     }
   }
+}
+
+/** علامة صغيرة تدل على أن الإيماءة عملت (↶ ↷ ⤢) */
+function flash(ch) {
+  const el = document.createElement('div');
+  el.className = 'gflash';
+  el.setAttribute('data-testid', 'gflash');
+  el.textContent = ch;
+  document.body.append(el);
+  setTimeout(() => el.remove(), 600);
 }

@@ -1,20 +1,19 @@
-// هيكل الواجهة في الإصدار 2: برنامج واحد بثلاث واجهات تتبدل حسب الجهاز (المبادئ، القسم 1).
-// الجوال: تبويبات أسفل، فوقها شريط الطبقات، فوقه أدوات التبويب، وصفحة عزل بـ ✓ و✕.
-// التابلت واللابتوب: التبويبات أعلى، وأدوات التبويب في عمود جانبي، والطبقات والخصائص في الجانب الآخر.
-import { h, iconBtn, toast, modal, confirmDialog, selectBox, slider, toggle } from './dom.js';
+// هيكل الواجهة بنموذج «كلمة» (التصحيحات الموحّدة §2 إلى §9، والرسالة 4):
+// الجوال من الأعلى: الشريط العلوي (البيت يسارًا؛ وتحديد، ويد، وعدسة، وتراجع، وتقدّم، ومعاينة يمينًا)،
+// ثم شاشة العمل، ثم صف أدوات التبويب، ثم صف الطبقات (صور مصغرة)، ثم التبويبات. كلها أيقونات بلا كلمات.
+// اختيار أداة يفتح صفحة العزل: ✕ و✓ في الأعلى، وصف أوامر الأداة ومنزلق رفيع في الأسفل.
+// التابلت واللابتوب: التبويبات أعلى، والأدوات في عمود جانبي، وأوامر الأداة في لوحة عائمة بجانبها.
+import { h, toast, modal, confirmDialog, selectBox, toggle, slider, pickFiles, promptDialog } from './dom.js';
 import { icon } from './icons.js';
-import { buildTabs } from './tabs.js';
+import { CATS, buildCatalog, buildActions, needOf, cmdsOf, cmdsNow, hasClip } from './catalog.js';
+import { cmdPanel, cmdBtn, floatCmdPanel, closeFloat, popMenu, closeMenu } from './cmdpanel.js';
 import { PropsPanel } from './props.js';
 import { getSetting, setSetting, listProjects, loadProject } from '../core/store.js';
-import { flattenForUi } from '../core/doc.js';
-import { duplicateLayer, deleteLayer, moveLayer, mergeDown, groupLayer, ungroup, rasterizeLayer } from '../core/ops.js';
-import { importDialog, newDocDialog, projectsDialog, importFiles } from './io.js';
-import { pickFiles } from './dom.js';
+import { flattenForUi, findLayer, createGroup, layerBounds } from '../core/doc.js';
+import { duplicateLayer, deleteLayer, mergeDown, groupLayer, ungroup, rasterizeLayer, layerFromDocCanvas } from '../core/ops.js';
+import { importFiles, newDocDialog, projectsDialog } from './io.js';
 import { rasterId } from '../core/util.js';
 import { mk, ctx2d } from '../core/canvas.js';
-
-// الأداة الرئيسية لكل أداة رسم: تحمل معرّف الاختبار tool-<الأداة>
-const PRIMARY = { move: 'move', hand: 'hand', brush: 'cut', spot: 'retouch', persp: 'warp', light: 'harmony', adjmask: 'adjmask', gen: 'generate', addtext: 'text', crop: 'crop' };
 
 /** يختار الواجهة: يدوي من الإعدادات، وإلا حسب العرض ونوع المؤشر */
 export function detectUi(pref) {
@@ -27,166 +26,177 @@ export function detectUi(pref) {
   return 'laptop';
 }
 
+const tbtn = (ic, label, onclick, testid, cls = '') => h('button', { type: 'button', class: 'btn tb ' + cls, title: label, 'aria-label': label, 'data-testid': testid, onclick }, icon(ic, 20));
+
 export function buildShell(app, parts) {
-  const { top, rail, stage, side, optBar, sidePanes, showSideTab, menuBtn, undoB, redoB } = parts;
-  const tabs = buildTabs(app);
-  app.tabs = tabs;
-  let activeTab = 'edit';
+  const { top, tbActions, rail, stage, side, optBar, showSideTab } = parts;
+  const catalog = buildCatalog(app);
+  const actions = buildActions(app);
+  app.catalog = catalog;
+  app.actions = new Map(actions.map((a) => [a.id, a]));
+  app.tabs = CATS.map((c) => ({ ...c, items: catalog[c.id] }));
+  let activeTab = 'images';
+  let ui = null;
   let uiPref = 'auto';
 
-  // ---------- التبويبات الرئيسية ----------
-  const mainTabs = h('nav', { class: 'maintabs', role: 'tablist', 'data-testid': 'maintabs' });
+  // ---------- الشريط العلوي ----------
+  let lensB;
+  const selB = tbtn('pointer', 'تحديد', () => app.setTool('move'), 'tb-select');
+  const handB = tbtn('hand', 'يد', () => app.setTool(app.toolName === 'hand' ? 'move' : 'hand'), 'tb-hand');
+  lensB = tbtn('search', 'عدسة', () => lensPopover(app, lensB), 'tb-lens');
+  const undoB = tbtn('undo', 'تراجع', () => app.undo(), 'undo');
+  const redoB = tbtn('redo', 'تقدّم', () => app.redo(), 'redo');
+  const playB = tbtn('play', 'معاينة', () => openPreview(app), 'tb-preview');
+  const homeB = tbtn('home', 'البيت', () => showHome(true), 'home-btn', 'homeb');
+  tbActions.replaceChildren(selB, handB, lensB, undoB, redoB, playB);
+  top.append(homeB);
+  const syncTop = () => {
+    selB.classList.toggle('on', app.toolName === 'move');
+    handB.classList.toggle('on', app.toolName === 'hand');
+    undoB.disabled = !app.history.canUndo();
+    redoB.disabled = !app.history.canRedo();
+  };
+  app.on('tool', syncTop);
+  app.on('history', syncTop);
+  app.openPreview = () => openPreview(app);
+
+  // ---------- التبويبات ----------
+  const catBar = h('nav', { class: 'catbar', role: 'tablist', 'data-testid': 'maintabs' });
   const tabBtns = {};
-  for (const t of tabs) {
-    const b = h('button', { type: 'button', class: 'mtab', role: 'tab', 'data-testid': 'mtab-' + t.id, title: t.label, onclick: () => selectTab(t.id) }, icon(t.icon, 20), h('span', { class: 'lbl' }, t.label));
+  for (const t of CATS) {
+    const b = h('button', { type: 'button', class: 'btn mtab', role: 'tab', 'data-testid': 'mtab-' + t.id, 'data-cat': t.id, title: t.label, 'aria-label': t.label, onclick: () => selectTab(t.id) }, icon(t.icon, 20));
     tabBtns[t.id] = b;
-    mainTabs.append(b);
+    catBar.append(b);
   }
 
-  // ---------- أدوات التبويب ----------
+  // ---------- صف الأدوات ----------
   const itemBtns = new Map();
-  function itemButton(it) {
-    const tool = PRIMARY[it.id] && it.id !== 'move' && it.id !== 'hand' ? PRIMARY[it.id] : PRIMARY[it.id];
-    const b = h('button', {
-      type: 'button', class: 'ibtn titem', 'data-testid': tool ? 'tool-' + tool : 'ti-' + it.id,
-      title: it.label + (it.tip ? ': ' + it.tip : '') + (it.key ? ` (${it.key})` : ''), 'aria-label': it.label
-    }, icon(it.icon, 20), h('span', { class: 'lbl' }, it.label));
-    // ضغط مطوّل: تلميح بسطر واحد (الجوال والتابلت)
-    let timer = null;
-    let long = false;
-    b.addEventListener('pointerdown', (e) => {
-      long = false;
-      if (e.pointerType === 'mouse') return;
-      timer = setTimeout(() => {
-        long = true;
-        toast(it.label + (it.tip ? ': ' + it.tip : ''), { ms: 2500 });
-      }, 550);
-    });
-    const clear = () => clearTimeout(timer);
-    b.addEventListener('pointerup', clear);
-    b.addEventListener('pointerleave', clear);
-    b.addEventListener('pointercancel', clear);
-    b.addEventListener('click', (e) => {
-      if (long) {
-        e.preventDefault();
-        long = false;
-        return;
-      }
-      activate(it);
-    });
-    itemBtns.set(it, b);
-    return b;
-  }
   function renderRail() {
     rail.replaceChildren();
-    const t = tabs.find((x) => x.id === activeTab);
-    if (t.id === 'fx' && !t.items.length) rail.append(h('span', { class: 'hint rail-empty' }, 'مؤثرات الطبقة قادمة في المرحلة الرابعة'));
-    for (const it of t.items) rail.append(itemButton(it));
+    itemBtns.clear();
+    for (const it of catalog[activeTab]) {
+      const b = h('button', { type: 'button', class: 'btn titem', 'data-testid': 'ti-' + it.id, 'data-item': it.id, title: it.label, 'aria-label': it.label, onclick: () => activate(it, b) }, icon(it.icon, 20));
+      itemBtns.set(it, b);
+      rail.append(b);
+    }
     syncItems();
   }
+  let lastItem = null;
   function syncItems() {
-    for (const [it, b] of itemBtns) {
-      const iso = it.iso;
-      // الأداة المضغوطة آخرًا فقط (عدة عناصر قد تشترك في أداة واحدة)
-      const on = iso ? it === lastItem && app.toolName === iso.tool : PRIMARY[it.id] && app.toolName === PRIMARY[it.id] && (!lastItem?.iso || lastItem.iso.tool !== app.toolName);
-      b.classList.toggle('on', !!on);
-    }
+    for (const [it, b] of itemBtns) b.classList.toggle('on', (it === lastItem && !!it.iso && app.toolName === it.iso.tool) || !!it.on?.(app));
   }
   function selectTab(id) {
+    if (!catalog[id]) id = 'images';
     activeTab = id;
     for (const [k, b] of Object.entries(tabBtns)) b.classList.toggle('on', k === id);
-    itemBtns.clear();
+    closeFloat();
     renderRail();
     setSetting('lastTab', id).catch(() => {});
-    if (id === 'home' && ui === 'mobile') return;
   }
   app.selectMainTab = selectTab;
-  /** تشغيل أداة أو أمر من سجل التبويبات بمعرّفه (للقوائم والاختصارات) */
+  app.on('tool', syncItems);
+  app.on('select', syncItems);
+  app.on('history', syncItems);
+
+  /** تشغيل أداة من السجل بمعرّفها (القوائم والاختصارات) */
   app.runItem = (tabId, itemId) => {
-    const it = tabs.find((t) => t.id === tabId)?.items.find((i) => i.id === itemId);
+    const it = catalog[tabId]?.find((i) => i.id === itemId);
     if (!it) return;
     if (activeTab !== tabId) selectTab(tabId);
-    return activate(it);
+    return activate(it, itemBtns.get(it));
   };
-  app.on('tool', syncItems);
-  app.on('tool-options', syncItems);
 
   // ---------- تشغيل أداة ----------
-  let lastItem = null;
-  async function activate(it) {
+  async function activate(it, anchor) {
+    const why = needOf(app, it);
+    if (why) return toast(why);
     lastItem = it;
-    syncItems();
-    if (it.iso && ui === 'mobile') return enterIso(it);
-    if (it.iso) {
-      const { tool, mode, sections } = it.iso;
-      if (mode && app.tools[tool]) app.tools[tool].setMode ? app.tools[tool].setMode(mode) : (app.tools[tool].mode = mode);
-      app.setTool(tool);
-      app.emit('tool-options');
-      if (it.run) await it.run(app);
-      if (it.iso.after) await it.iso.after();
-      if (sections?.length && sections[0] !== 'basic') showSideTab('props');
+    if (it.direct) {
+      await it.direct(app);
+      return syncItems();
+    }
+    if (it.menu) {
+      const r = anchor?.getBoundingClientRect?.() || { left: innerWidth / 2, top: innerHeight / 2, width: 0 };
+      const cmds = await cmdsOf(it);
+      popMenu(r.left + r.width / 2, r.top, cmds.map((c, i) => ({ icon: c.icon, label: c.label, run: () => c.run(app), testid: 'mc-' + i })), { testid: 'toolmenu' });
       return;
     }
-    await it.run?.(app);
+    if (!it.iso) return;
+    if (ui === 'mobile') return enterIso(it);
+    // التابلت واللابتوب: الأداة نفسها مع لوحة أوامرها العائمة
+    const { tool, mode } = it.iso;
+    if (mode && app.tools[tool]) app.tools[tool].setMode ? app.tools[tool].setMode(mode) : (app.tools[tool].mode = mode);
+    app.setTool(tool);
+    app.emit('tool-options');
+    if (it.start) {
+      app.checkpoint(it.label);
+      await it.start(app);
+    }
+    syncItems();
+    floatCmdPanel(app, it, anchor);
   }
 
   // ---------- صفحة العزل (الجوال) ----------
-  const fadeVal = { v: 30 };
-  const isoTitle = h('span', { class: 'iso-title', 'data-testid': 'iso-title' });
-  const isoUndo = iconBtn('undo', 'تراجع', () => app.undo(), { testid: 'iso-undo', showLabel: false });
-  const isoRedo = iconBtn('redo', 'تقدّم', () => app.redo(), { testid: 'iso-redo', showLabel: false });
-  const isoBar = h('header', { class: 'isobar', 'data-testid': 'isobar' },
-    h('button', { type: 'button', class: 'iso-x', 'aria-label': 'تجاهل', title: 'تجاهل والعودة', 'data-testid': 'iso-cancel', onclick: () => isoCancel() }, icon('x', 22)),
-    isoUndo, isoRedo,
-    iconBtn('zoomIn', 'عدسة: ملاءمة/تكبير', () => (app.viewport.zoom < app.viewport.fitZoom() * 1.5 ? app.viewport.setZoom(app.viewport.zoom * 2) : app.viewport.fit()), { testid: 'iso-zoom', showLabel: false }),
-    iconBtn('hand', 'تحريك الشاشة', () => isoToggleHand(), { testid: 'iso-hand', showLabel: false, cls: 'iso-hand' }),
-    iconBtn('move', 'تحديد ونقل', () => isoToggleMove(), { testid: 'iso-move', showLabel: false, cls: 'iso-move' }),
-    isoTitle,
-    h('button', { type: 'button', class: 'iso-ok', 'aria-label': 'اعتماد', title: 'اعتماد', 'data-testid': 'iso-ok', onclick: () => isoOk() }, icon('check', 22)));
-  const isoProps = h('div', { class: 'iso-props' });
-  let isoPanel = null;
-  const isoFade = slider({ label: 'شفافية بقية اللوحة', min: 0, max: 100, value: fadeVal.v, unit: '٪', testid: 'iso-fade', onInput: (v) => { fadeVal.v = v; if (app.iso) { app.iso.alpha = v / 100; app.requestRender(); } } });
-  const isoBottom = h('section', { class: 'isobottom', 'data-testid': 'isobottom' }, optBar, isoProps, isoFade);
-  // لوحة الخصائص المصغرة في العزل: أقسام الأداة فقط
-  isoPanel = new PropsPanel(app, isoProps, { filter: () => app.iso?.sections || [], testid: 'iso-props', active: () => !!app.iso });
+  let fade = 30;
+  const isoUndo = tbtn('undo', 'تراجع', () => app.undo(), 'iso-undo');
+  const isoRedo = tbtn('redo', 'تقدّم', () => app.redo(), 'iso-redo');
+  let isoLens;
+  const isoHand = tbtn('hand', 'يد', () => isoToggleHand(), 'iso-hand');
+  isoLens = tbtn('search', 'عدسة', () => lensPopover(app, isoLens), 'iso-zoom');
+  const isoBar = h('header', { class: 'isotop', 'data-testid': 'isobar' },
+    tbtn('x', 'تجاهل', () => isoCancel(), 'iso-cancel', 'isono'),
+    h('span', { class: 'spacer' }),
+    isoHand, isoLens, isoUndo, isoRedo,
+    h('span', { class: 'spacer' }),
+    tbtn('check', 'اعتماد', () => isoOk(), 'iso-ok', 'isook'));
+  const isoDock = h('section', { class: 'isodock', 'data-testid': 'isobottom' });
+  let dockApi = null;
 
-  function enterIso(it) {
-    const iso = it.iso;
-    const needs = iso.layer ?? 'image';
+  async function enterIso(it) {
+    const need = it.iso.layer ?? 'image';
     const l = app.selected;
-    if (needs === 'image' && (!l || l.type !== 'image')) return toast('اختر طبقة صورة أولًا من شريط الطبقات', { kind: 'warn' });
-    if (needs === 'text' && (!l || !l.text)) return toast('اختر طبقة نص أولًا', { kind: 'warn' });
-    if (needs === 'adjust' && (!l || l.type !== 'adjust')) return toast('اختر طبقة ضبط أولًا (أضفها من تبويب «ضبط»)', { kind: 'warn' });
+    if (need === 'image' && l?.type !== 'image') return toast('اختر صورة');
+    if (need === 'text' && !l?.text) return toast('اختر نصًّا');
+    if (need === 'style' && !(l && (l.type === 'image' || l.type === 'group'))) return toast('اختر صورة');
+    closeMenu();
     app.acceptReview();
     const base = app.history.undoStack.length;
-    app.iso = { item: it, tool: iso.tool, sections: iso.sections || [], layerId: needs === 'none' || needs === 'adjust' ? null : l?.id, alpha: fadeVal.v / 100, base, prevTool: app.toolName };
+    const { tool, mode } = it.iso;
+    app.iso = { item: it, tool, layerId: need === 'none' ? null : l?.id, alpha: fade / 100, base, prevTool: app.toolName };
     app.review = { base, label: it.label };
-    if (iso.mode && app.tools[iso.tool]) app.tools[iso.tool].setMode ? app.tools[iso.tool].setMode(iso.mode) : (app.tools[iso.tool].mode = iso.mode);
+    if (mode && app.tools[tool]) app.tools[tool].setMode ? app.tools[tool].setMode(mode) : (app.tools[tool].mode = mode);
     document.body.classList.add('iso');
-    isoTitle.textContent = it.label;
-    app.setTool(iso.tool);
+    app.setTool(tool);
     app.emit('tool-options');
     app.emit('props-refresh');
     app.emit('review');
-    isoFade.style.display = app.iso.layerId ? '' : 'none';
     history.pushState({ iso: true }, '');
     requestAnimationFrame(() => app.viewport.fit());
+    if (it.start) await it.start(app);
+    if (!app.iso || app.iso.item !== it) return;
+    const ghost = app.iso.layerId ? [{ icon: 'layers', label: 'البقية', slider: { min: 0, max: 100, unit: '٪', hist: false, get: () => fade, set: (a, v) => { fade = v; if (a.iso) { a.iso.alpha = v / 100; a.requestRender(); } } } }] : [];
+    dockApi = await cmdPanel(app, it, { extra: ghost });
+    if (ghost.length) dockApi.el.querySelector('.cmdrow .btn')?.classList.add('ghostcmd');
+    isoDock.replaceChildren(dockApi.el);
     app.requestRender();
-    (async () => {
-      if (it.run) await it.run(app);
-      if (iso.after) await iso.after();
-    })();
   }
-  async function exitIso() {
+  function exitIso() {
     const prev = app.iso;
     app.iso = null;
+    dockApi = null;
+    isoDock.replaceChildren();
     document.body.classList.remove('iso');
-    app.setTool(prev?.prevTool && prev.prevTool !== prev.tool ? prev.prevTool : 'move');
+    app.setTool('move');
     app.emit('review');
     app.emit('props-refresh');
     app.requestRender();
     requestAnimationFrame(() => app.viewport.fit());
-    if (history.state?.iso) history.back();
+    if (history.state?.iso) {
+      skipPop = true;
+      history.back();
+    }
+    lastItem = prev ? null : lastItem;
+    syncItems();
   }
   function isoOk() {
     if (!app.iso) return;
@@ -198,18 +208,20 @@ export function buildShell(app, parts) {
   async function isoCancel(fromBack) {
     if (!app.iso) return;
     const changed = app.history.undoStack.length > app.iso.base;
-    if (changed && !(await confirmDialog('تجاهل كل التغييرات والعودة؟', { ok: 'تجاهل', danger: true }))) {
+    if (changed && !(await confirmDialog('تجاهل التغييرات؟', { ok: 'تجاهل', cancel: 'متابعة', danger: true }))) {
       if (fromBack) history.pushState({ iso: true }, '');
       return;
     }
     const base = app.iso.base;
-    app.review = { base, label: '' };
-    const isoState = app.iso;
+    const st = app.iso;
     app.iso = null; // حتى يعمل الإلغاء كاملًا
+    app.review = { base, label: '' };
     app.cancelReview();
-    app.iso = isoState;
+    app.iso = st;
     if (fromBack) {
       app.iso = null;
+      dockApi = null;
+      isoDock.replaceChildren();
       document.body.classList.remove('iso');
       app.setTool('move');
       app.emit('props-refresh');
@@ -217,52 +229,45 @@ export function buildShell(app, parts) {
       requestAnimationFrame(() => app.viewport.fit());
     } else exitIso();
   }
-  let handOn = false;
   function isoToggleHand() {
     if (!app.iso) return;
-    handOn = !handOn;
-    app.setTool(handOn ? 'hand' : app.iso.tool);
-    isoBar.querySelector('.iso-hand').classList.toggle('on', handOn);
+    const on = app.toolName !== 'hand';
+    app.setTool(on ? 'hand' : app.iso.tool);
+    isoHand.classList.toggle('on', on);
   }
-  function isoToggleMove() {
-    if (!app.iso) return;
-    const on = app.toolName !== 'move';
-    app.setTool(on ? 'move' : app.iso.tool);
-    isoBar.querySelector('.iso-move').classList.toggle('on', on);
-  }
-  // زر الرجوع في أندرويد يعمل مثل ✕
+  let skipPop = false;
   window.addEventListener('popstate', () => {
+    if (skipPop) return (skipPop = false);
     if (app.iso) isoCancel(true);
     else if (document.body.classList.contains('sheet-open')) closeSheet();
+    else if (document.body.classList.contains('multisel')) endMulti();
   });
   app.on('history', () => {
     isoUndo.disabled = !app.iso || app.history.undoStack.length <= app.iso.base;
     isoRedo.disabled = !app.history.canRedo();
+    dockApi?.sync();
   });
-  app.isoFocus = (secId) => {
-    const d = isoProps.querySelector(`[data-sec="${secId}"]`) || side.querySelector(`[data-sec="${secId}"]`);
-    if (d) {
-      d.open = true;
-      d.scrollIntoView({ block: 'start' });
-    }
-  };
+  app.isoCmds = () => (app.iso ? cmdsNow(app.iso.item) : []);
+  app.isoPick = (i) => dockApi?.pick(i + (app.iso?.layerId ? 1 : 0));
+  app.isoOk = isoOk;
+  app.isoCancel = isoCancel;
 
-  // ---------- شريط الطبقات (الجوال) ----------
+  // ---------- صف الطبقات (الجوال) ----------
   const strip = h('div', { class: 'layerstrip', 'data-testid': 'layerstrip' });
   const stripList = h('div', { class: 'ls-list', role: 'list' });
-  strip.append(h('button', { type: 'button', class: 'ls-add', 'aria-label': 'إضافة صورة', title: 'إضافة صورة', 'data-testid': 'ls-add', onclick: () => importDialog(app) }, icon('plus', 22)), stripList);
+  strip.append(h('button', { type: 'button', class: 'btn ls-add', 'aria-label': 'إضافة', title: 'إضافة', 'data-testid': 'ls-add', onclick: (e) => addMenu(e.currentTarget) }, icon('plus', 20)), stripList);
   const thumbs = new Map();
   function thumb(l) {
     let src = null;
     if (l.type === 'image') src = app.renderer.processLayer(l).canvas;
     const key = l.id + ':' + (src ? rasterId(src) : l.type);
     if (thumbs.has(key)) return thumbs.get(key);
-    const S = 52;
+    const S = 40;
     const c = mk(S, S);
     const g = ctx2d(c);
-    for (let y = 0; y < S; y += 6) for (let x = 0; x < S; x += 6) {
-      g.fillStyle = ((x + y) / 6) % 2 ? '#3a3a3a' : '#2c2c2c';
-      g.fillRect(x, y, 6, 6);
+    for (let y = 0; y < S; y += 5) for (let x = 0; x < S; x += 5) {
+      g.fillStyle = ((x + y) / 5) % 2 ? '#3a3a3a' : '#2c2c2c';
+      g.fillRect(x, y, 5, 5);
     }
     if (src) {
       const k = Math.min(S / src.width, S / src.height);
@@ -272,82 +277,124 @@ export function buildShell(app, parts) {
     thumbs.set(key, c);
     return c;
   }
+  const multi = new Set();
+  app.multi = multi;
   function renderStrip() {
     if (ui !== 'mobile') return;
     const rows = flattenForUi(app.doc.layers).filter((r) => !r.hidden);
     stripList.replaceChildren();
-    for (const { layer: l } of rows) {
-      const c = thumb(l);
-      const img = mk(c.width, c.height);
-      ctx2d(img).drawImage(c, 0, 0);
-      img.className = 'ls-thumb';
-      const sel = l.id === app.doc.selectedId;
-      const card = h('div', { class: 'ls-card' + (sel ? ' sel' : '') + (l.visible ? '' : ' off'), role: 'listitem', 'data-testid': 'ls-card', 'data-id': l.id, title: l.name },
-        l.type === 'image' ? img : h('div', { class: 'ls-thumb ls-icon' }, icon(l.type === 'group' ? 'open' : l.type === 'shadow' ? 'moon' : l.text ? 'type' : 'sliders', 22)),
-        h('span', { class: 'ls-name' }, l.name),
-        l.locked ? h('span', { class: 'ls-badge' }, icon('lock', 12)) : null,
-        app.layerStyle?.hasStyle(l) ? h('span', { class: 'ls-fx', 'data-testid': 'ls-fx' }, 'fx') : null,
-        h('button', { type: 'button', class: 'ls-more', 'aria-label': 'قائمة الطبقة', 'data-testid': 'ls-more', onclick: (e) => { e.stopPropagation(); app.select(l.id); layerMenu(l); } }, icon('more', 16)));
-      bindDrag(card, l);
-      card.addEventListener('click', () => app.select(l.id));
+    for (const { layer: l } of [...rows]) {
+      let face;
+      if (l.type === 'image') {
+        const c = thumb(l);
+        face = mk(c.width, c.height);
+        ctx2d(face).drawImage(c, 0, 0);
+        face.className = 'ls-thumb';
+      } else face = h('div', { class: 'ls-thumb ls-icon' }, icon(l.type === 'group' ? 'open' : l.type === 'shadow' ? 'moon' : 'sliders', 18));
+      const on = multi.size ? multi.has(l.id) : l.id === app.doc.selectedId;
+      const card = h('div', { class: 'ls-card' + (on ? ' sel' : '') + (l.visible ? '' : ' off'), role: 'listitem', 'data-testid': 'ls-card', 'data-id': l.id, title: l.name },
+        face,
+        l.locked ? h('span', { class: 'ls-badge' }, icon('lock', 10)) : null,
+        app.layerStyle?.hasStyle(l) ? h('span', { class: 'ls-fx', 'data-testid': 'ls-fx' }, 'fx') : null);
+      bindCard(card, l);
       stripList.append(card);
     }
-    const selCard = stripList.querySelector('.sel');
-    selCard?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+    stripList.querySelector('.sel')?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
   }
-  // ترتيب الطبقات بالسحب: اضغط مطولًا ثم اسحب
-  function bindDrag(card, l) {
+  /** لمسة تختار، ولمسة على المختارة تفتح قائمتها، وضغط مطوّل = تحديد متعدد، وضغط مطوّل ثم سحب = ترتيب */
+  function bindCard(card, l) {
     let st = null;
     card.addEventListener('pointerdown', (e) => {
-      if (e.target.closest('.ls-more')) return;
-      st = { x: e.clientX, t: setTimeout(() => { st && (st.on = true); card.classList.add('dragging'); card.setPointerCapture(e.pointerId); }, 380), id: e.pointerId };
+      st = { x: e.clientX, y: e.clientY, on: false, moved: false, id: e.pointerId, sl: stripList.scrollLeft };
+      st.t = setTimeout(() => {
+        if (!st || st.moved) return;
+        st.on = true;
+        card.classList.add('dragging');
+        try { card.setPointerCapture(e.pointerId); } catch {}
+        navigator.vibrate?.(15);
+      }, 420);
     });
     card.addEventListener('pointermove', (e) => {
       if (!st) return;
+      const dx = e.clientX - st.x;
       if (!st.on) {
-        if (Math.abs(e.clientX - st.x) > 8) {
+        if (Math.abs(dx) > 8 || Math.abs(e.clientY - st.y) > 8) {
+          st.moved = true;
           clearTimeout(st.t);
-          st = null;
         }
         return;
       }
-      card.style.transform = `translateX(${e.clientX - st.x}px)`;
+      if (Math.abs(dx) > 8) st.dragged = true;
+      card.style.transform = `translateX(${dx}px)`;
     });
     const end = (e) => {
       if (!st) return;
       clearTimeout(st.t);
-      if (st.on) {
-        const w = card.getBoundingClientRect().width + 6;
-        const steps = Math.round((e.clientX - st.x) / w);
-        card.style.transform = '';
-        card.classList.remove('dragging');
-        // الشريط من اليمين لليسار: الأعلى أولًا، فالسحب يسارًا يعني إرجاعًا للخلف
-        if (steps) for (let i = 0; i < Math.abs(steps); i++) moveLayer(app, l.id, steps < 0 ? -1 : +1);
-      }
+      const s = st;
       st = null;
+      card.style.transform = '';
+      card.classList.remove('dragging');
+      if (s.on && !s.dragged) return startMulti(l);
+      if (s.on && s.dragged) {
+        const target = document.elementsFromPoint(e.clientX, e.clientY).map((el) => el.closest?.('.ls-card')).find((c) => c && c.dataset.id !== l.id);
+        if (target) reorderTo(l.id, target.dataset.id);
+        return;
+      }
+      if (s.moved) return;
+      if (multi.size) {
+        if (multi.has(l.id)) multi.delete(l.id);
+        else multi.add(l.id);
+        if (!multi.size) return endMulti();
+        app.emit('multi');
+        return renderStrip();
+      }
+      if (l.id === app.doc.selectedId) layerMenu(l, card);
+      else app.select(l.id);
     };
     card.addEventListener('pointerup', end);
-    card.addEventListener('pointercancel', end);
+    card.addEventListener('pointercancel', () => {
+      if (st) clearTimeout(st.t);
+      st = null;
+      card.style.transform = '';
+      card.classList.remove('dragging');
+    });
   }
-  async function layerMenu(l) {
-    const items = [
-      ['plus', 'إضافة صورة', () => importDialog(app), 'lm-add'],
-      ['trash', 'حذف', async () => { if (await confirmDialog(`حذف «${l.name}»؟ يمكنك التراجع لاحقًا.`, { ok: 'حذف', danger: true })) deleteLayer(app); }, 'lm-del'],
-      ['layers2', 'تكرار', () => duplicateLayer(app), 'lm-dup'],
-      [l.visible ? 'eyeOff' : 'eye', l.visible ? 'إخفاء' : 'إظهار', () => app.edit(l.visible ? 'إخفاء' : 'إظهار', () => (l.visible = !l.visible)), 'lm-eye'],
-      [l.locked ? 'unlock' : 'lock', l.locked ? 'فك القفل' : 'قفل', () => app.edit(l.locked ? 'فك القفل' : 'قفل', () => (l.locked = !l.locked)), 'lm-lock'],
-      ['bringFront', 'تقديم للأمام', () => moveLayer(app, l.id, +1), 'lm-front'],
-      ['sendBack', 'إرجاع للخلف', () => moveLayer(app, l.id, -1), 'lm-back'],
-      ['merge', 'دمج مع السفلى', () => mergeDown(app), 'lm-merge'],
-      ['group', l.type === 'group' ? 'فك التجميع' : 'تجميع', () => (l.type === 'group' ? ungroup(app) : groupLayer(app)), 'lm-group'],
-      ['image', 'تسطيح', () => rasterizeLayer(app), 'lm-flat'],
-      ['fx', 'خيارات المزج', () => app.openBlending ? app.openBlending(l) : toast('خيارات المزج قادمة في المرحلة الرابعة'), 'lm-fx'],
-      ['sliders', 'الخصائص', () => openSheet('props'), 'lm-props']
-    ];
-    const list = h('div', { class: 'menu-list sheet-list' });
-    const body = h('div', {}, list);
-    for (const [ic, label, run, tid] of items) list.append(h('button', { class: 'menu-item', type: 'button', 'data-testid': tid, onclick: () => { body.closeModal(null); run(); } }, icon(ic, 20), h('span', {}, label)));
-    modal(l.name, body, [], { sheet: true, testid: 'layer-menu' });
+  function reorderTo(id, targetId) {
+    const a = findLayer(app.doc, id);
+    const b = findLayer(app.doc, targetId);
+    if (!a || !b || a.list !== b.list) return;
+    app.edit('ترتيب الطبقة', () => {
+      const [m] = a.list.splice(a.index, 1);
+      const j = a.list.indexOf(b.layer);
+      a.list.splice(a.index <= b.index ? j + 1 : j, 0, m);
+    });
+  }
+  function anchorPt(el) {
+    const r = el.getBoundingClientRect();
+    return [r.left + r.width / 2, r.top];
+  }
+  function addMenu(anchor) {
+    const [x, y] = anchorPt(anchor);
+    popMenu(x, y, [
+      { icon: 'imagePlus', label: 'صورة', testid: 'add-image', run: () => app.actions.get('home.add').run() },
+      { icon: 'type', label: 'نص', testid: 'add-text', run: () => app.newText?.() },
+      { icon: 'library', label: 'عناصر', testid: 'add-lib', run: () => app.showPanel('library') },
+      { icon: 'fileInput', label: 'برامجي', testid: 'add-apps', run: () => app.actions.get('home.fromapps').run() }
+    ], { testid: 'add-menu' });
+  }
+  function layerMenu(l, anchor) {
+    const [x, y] = anchorPt(anchor);
+    popMenu(x, y, [
+      { icon: 'trash', label: 'حذف', testid: 'lm-del', run: () => deleteLayer(app) },
+      { icon: 'copyPlus', label: 'تكرار', testid: 'lm-dup', run: () => duplicateLayer(app) },
+      { icon: l.visible ? 'eyeOff' : 'eye', label: l.visible ? 'إخفاء' : 'إظهار', testid: 'lm-eye', run: () => app.edit(l.visible ? 'إخفاء' : 'إظهار', () => (l.visible = !l.visible)) },
+      { icon: l.locked ? 'unlock' : 'lock', label: l.locked ? 'فتح' : 'قفل', testid: 'lm-lock', run: () => app.edit(l.locked ? 'فك القفل' : 'قفل', () => (l.locked = !l.locked)) },
+      { icon: 'merge', label: 'دمج', testid: 'lm-merge', run: () => mergeDown(app) },
+      { icon: l.type === 'group' ? 'ungroup' : 'group', label: l.type === 'group' ? 'فك' : 'تجميع', testid: 'lm-group', run: () => (l.type === 'group' ? ungroup(app) : groupLayer(app)) },
+      { icon: 'layers2', label: 'تسطيح', testid: 'lm-flat', run: () => rasterizeLayer(app) },
+      { icon: 'layers3', label: 'مزج', testid: 'lm-fx', run: () => app.openBlending?.(l) },
+      { icon: 'textCursor', label: 'تسمية', testid: 'lm-name', run: async () => { const n = await promptDialog('الاسم', l.name); if (n) app.edit('إعادة تسمية', () => (l.name = n)); } }
+    ], { testid: 'layer-menu' });
   }
   app.on('layers', () => queueStrip());
   app.on('select', () => queueStrip());
@@ -362,8 +409,138 @@ export function buildShell(app, parts) {
     });
   }
 
+  // ---------- التحديد المتعدد (§9) ----------
+  const multiBar = h('div', { class: 'multibar', 'data-testid': 'multibar' });
+  function startMulti(l) {
+    if (!multi.size && app.doc.selectedId && app.doc.selectedId !== l.id) multi.add(app.doc.selectedId);
+    multi.add(l.id);
+    document.body.classList.add('multisel');
+    renderMultiBar();
+    renderStrip();
+    app.emit('multi');
+  }
+  function endMulti() {
+    multi.clear();
+    document.body.classList.remove('multisel');
+    renderStrip();
+    app.emit('multi');
+  }
+  app.startMulti = (ids) => {
+    for (const id of ids) multi.add(id);
+    if (!multi.size) return;
+    document.body.classList.add('multisel');
+    renderMultiBar();
+    renderStrip();
+  };
+  app.endMulti = endMulti;
+  /** الطبقات المحددة بترتيبها في القائمة (من الأسفل للأعلى)، من قائمة واحدة */
+  function picked() {
+    const fs = [...multi].map((id) => findLayer(app.doc, id)).filter(Boolean);
+    if (!fs.length) return null;
+    const list = fs[0].list;
+    const same = fs.filter((f) => f.list === list).sort((a, b) => a.index - b.index);
+    return { list, items: same };
+  }
+  function mergeMulti() {
+    const p = picked();
+    if (!p || p.items.length < 2) return toast('اختر طبقتين');
+    const layers = p.items.map((f) => f.layer);
+    const c = mk(app.doc.width, app.doc.height);
+    app.renderer.renderDoc({ ...app.doc, layers, background: null }, { scale: 1, background: false, target: c });
+    const merged = layerFromDocCanvas(app, c, layers.at(-1).name);
+    app.edit('دمج', () => {
+      const at = p.list.indexOf(layers.at(-1));
+      p.list.splice(at, 1, merged);
+      for (const l of layers.slice(0, -1)) p.list.splice(p.list.indexOf(l), 1);
+      app.doc.selectedId = merged.id;
+    });
+    endMulti();
+    app.emit('select');
+  }
+  function groupMulti() {
+    const p = picked();
+    if (!p || p.items.length < 2) return toast('اختر طبقتين');
+    const layers = p.items.map((f) => f.layer);
+    const g = createGroup();
+    app.edit('تجميع', () => {
+      const at = p.list.indexOf(layers.at(-1));
+      p.list.splice(at, 1, g);
+      for (const l of layers.slice(0, -1)) p.list.splice(p.list.indexOf(l), 1);
+      g.children.push(...layers);
+      app.doc.selectedId = g.id;
+    });
+    endMulti();
+    app.emit('select');
+  }
+  /** محاذاة الطبقات المحددة مع بعضها (حدودها المجتمعة) */
+  function alignMulti(how) {
+    const ls = [...multi].map((id) => findLayer(app.doc, id)?.layer).filter((l) => l?.type === 'image');
+    if (ls.length < 2) return toast('اختر صورتين');
+    const bs = ls.map(layerBounds);
+    const U = { x0: Math.min(...bs.map((b) => b.x)), y0: Math.min(...bs.map((b) => b.y)), x1: Math.max(...bs.map((b) => b.x + b.w)), y1: Math.max(...bs.map((b) => b.y + b.h)) };
+    app.edit('محاذاة', () => ls.forEach((l, i) => {
+      const b = bs[i];
+      if (how === 'r') l.x += U.x1 - (b.x + b.w);
+      if (how === 'l') l.x += U.x0 - b.x;
+      if (how === 'ch') l.x += (U.x0 + U.x1) / 2 - (b.x + b.w / 2);
+      if (how === 't') l.y += U.y0 - b.y;
+      if (how === 'b') l.y += U.y1 - (b.y + b.h);
+      if (how === 'cv') l.y += (U.y0 + U.y1) / 2 - (b.y + b.h / 2);
+    }));
+  }
+  function deleteMulti() {
+    const ids = [...multi];
+    app.edit('حذف الطبقة', () => {
+      for (const id of ids) {
+        const f = findLayer(app.doc, id);
+        if (f) f.list.splice(f.index, 1);
+      }
+      app.doc.selectedId = app.doc.layers.at(-1)?.id || null;
+    });
+    endMulti();
+    app.emit('select');
+  }
+  function renderMultiBar() {
+    const B = (ic, label, run, testid) => cmdBtn({ icon: ic, label }, run, testid);
+    multiBar.replaceChildren(
+      B('check', 'تم', () => endMulti(), 'multi-done'),
+      B('merge', 'دمج', () => mergeMulti(), 'multi-merge'),
+      B('group', 'تجميع', () => groupMulti(), 'multi-group'),
+      B('alR', 'يمين', () => alignMulti('r'), 'multi-al-r'),
+      B('alCH', 'وسط', () => alignMulti('ch'), 'multi-al-ch'),
+      B('alL', 'يسار', () => alignMulti('l'), 'multi-al-l'),
+      B('alT', 'فوق', () => alignMulti('t'), 'multi-al-t'),
+      B('alCV', 'منتصف', () => alignMulti('cv'), 'multi-al-cv'),
+      B('alB', 'تحت', () => alignMulti('b'), 'multi-al-b'),
+      B('trash', 'حذف', () => deleteMulti(), 'multi-del'));
+  }
+
+  // ---------- القائمة السياقية (§8): ضغط مطوّل على الشاشة ----------
+  app.on('longpress', (p) => {
+    if (ui === 'laptop' && p.pointerType !== 'touch' && !p.rclick) return;
+    if (app.iso) {
+      const cmds = app.isoCmds();
+      if (!cmds.length) return;
+      return popMenu(p.clientX, p.clientY, cmds.map((c, i) => ({ icon: c.icon, label: c.label, testid: 'ctx-cmd-' + i, run: () => app.isoPick(i) })));
+    }
+    const hit = app.tools.move?.hitTest?.(p.x, p.y);
+    if (hit && hit.id !== app.doc.selectedId) app.select(hit.id);
+    const has = !!app.selected;
+    const A = (id, testid) => { const a = app.actions.get(id); return { icon: a.icon, label: a.label, key: app.commands?.().get(id)?.cur ?? a.key, testid, run: a.run }; };
+    popMenu(p.clientX, p.clientY, [
+      { icon: 'marquee', label: 'الكل', testid: 'ctx-all', run: () => app.startMulti(flattenForUi(app.doc.layers).map((r) => r.layer.id)) },
+      A('edit.copy', 'ctx-copy'),
+      { ...A('edit.paste', 'ctx-paste'), disabled: !hasClip() },
+      { ...A('edit.del', 'ctx-del'), disabled: !has },
+      has ? '-' : null,
+      has ? A('edit.dup', 'ctx-dup') : null,
+      has && app.selected.type === 'image' ? { icon: 'layers3', label: 'مزج', testid: 'ctx-fx', run: () => app.openBlending?.(app.selected) } : null,
+      has && app.selected.type === 'image' ? { icon: 'library', label: 'عناصر', testid: 'ctx-lib', run: async () => (await import('../features/library.js')).saveDialog(app, app.selected) } : null
+    ], { laptop: ui === 'laptop' });
+  });
+
   // ---------- الورقة السفلية (الجوال): الطبقات والخصائص والعناصر ----------
-  const sheetClose = h('button', { type: 'button', class: 'sheet-close', 'aria-label': 'إغلاق', 'data-testid': 'sheet-close', onclick: () => closeSheet() }, icon('down', 22));
+  const sheetClose = h('button', { type: 'button', class: 'btn sheet-close', 'aria-label': 'إغلاق', title: 'إغلاق', 'data-testid': 'sheet-close', onclick: () => closeSheet() }, icon('down', 20));
   side.prepend(sheetClose);
   function openSheet(id) {
     showSideTab(id);
@@ -382,8 +559,8 @@ export function buildShell(app, parts) {
   const shellEl = top.parentElement;
   const mainEl = rail.parentElement;
   const topMid = h('div', { class: 'top-mid' });
-  top.insertBefore(topMid, top.children[1]);
-  let ui = null;
+  top.insertBefore(topMid, tbActions.nextSibling);
+  const toolArea = h('div', { class: 'bottombar', 'data-testid': 'bottombar' });
   function applyUi(mode) {
     if (mode === ui) return;
     ui = mode;
@@ -391,18 +568,19 @@ export function buildShell(app, parts) {
     app.ui = mode;
     if (app.iso && mode !== 'mobile') isoOk();
     closeSheet();
+    closeFloat();
     if (mode === 'mobile') {
       // من الأعلى: الشريط العلوي، العمل، الأدوات، الطبقات، التبويبات
-      shellEl.append(isoBar, top, mainEl, isoBottom, rail, strip, mainTabs);
+      toolArea.replaceChildren(rail, multiBar, strip, catBar);
+      shellEl.append(isoBar, top, mainEl, isoDock, toolArea);
       shellEl.prepend(isoBar);
     } else {
-      topMid.append(mainTabs);
-      shellEl.append(isoBottom);
+      topMid.append(catBar);
+      shellEl.append(isoDock, toolArea);
       shellEl.prepend(isoBar);
       mainEl.prepend(rail);
       stage.prepend(optBar);
     }
-    if (mode === 'mobile') isoBottom.prepend(optBar);
     renderStrip();
     app.emit('ui', mode);
     requestAnimationFrame(() => app.viewport?.fit());
@@ -416,82 +594,160 @@ export function buildShell(app, parts) {
   };
   app.getUiPref = () => uiPref;
 
-  // ---------- الشاشة الأم ----------
+  // ---------- البيت (§5): الشاشة الأولى نفسها ----------
   const home = h('div', { class: 'home', 'data-testid': 'home', hidden: true });
-  async function showHome() {
+  async function showHome(fromApp = true) {
+    if (app.iso) return;
     if (app.dirty) await app.saveNow();
     const projects = await listProjects();
-    const grid = h('div', { class: 'home-grid', 'data-testid': 'home-projects' });
-    for (const p of projects.slice(0, 24)) {
+    const go = (fn) => async () => { hideHome(true); await fn(); };
+    const row = (ic, label, testid, fn) => h('button', { type: 'button', class: 'strow', 'data-testid': testid, title: label, onclick: fn }, icon(ic, 20), h('span', {}, label));
+    const cards = h('div', { class: 'home-grid', 'data-testid': 'home-projects' });
+    for (const p of projects.slice(0, 40)) {
       const img = h('img', { alt: '' });
       if (p.thumb) img.src = URL.createObjectURL(p.thumb);
-      grid.append(h('button', { type: 'button', class: 'home-proj', 'data-testid': 'home-proj', onclick: async () => {
+      cards.append(h('button', { type: 'button', class: 'home-proj' + (p.id === app.doc.id ? ' on' : ''), 'data-testid': 'home-proj', title: p.name, onclick: async () => {
         const doc = p.id === app.doc.id ? null : await loadProject(p.id);
         if (doc) app.setDoc(doc);
         hideHome(true);
       } }, img, h('span', { class: 'hp-name' }, p.name)));
     }
-    if (!projects.length) grid.append(h('p', { class: 'hint' }, 'لا مشاريع بعد. ابدأ بمشروع جديد أو افتح صورة.'));
+    const open = app.doc && (fromApp === true || !app.doc.untouched);
     home.replaceChildren(
-      h('div', { class: 'home-head' }, h('img', { src: 'icons/icon-192.png', alt: '', width: 44, height: 44 }), h('div', {}, h('h1', {}, 'لوحة'), h('p', { class: 'hint' }, 'تركيب الصور'))),
-      h('div', { class: 'home-actions' },
-        homeBtn('newFile', 'مشروع جديد', 'home-new', async () => { hideHome(true); await newDocDialog(app); }),
-        homeBtn('open', 'فتح ملف من الجهاز', 'home-open', async () => {
-          const files = await pickFiles({ accept: 'image/*,.psd,.lawha', multiple: true });
-          if (!files.length) return;
-          hideHome(true);
-          await importFiles(app, files);
-        }),
-        homeBtn('settings', 'الإعدادات', 'home-settings', () => settingsDialog(app)),
-        app.doc && !app.doc.untouched ? homeBtn('arrowUp', 'متابعة: ' + app.doc.name, 'home-continue', () => hideHome(true)) : null),
-      h('h2', { class: 'home-h' }, 'مشاريعي'),
-      grid);
+      h('div', { class: 'home-head' }, open ? h('button', { type: 'button', class: 'btn', title: 'رجوع', 'aria-label': 'رجوع', 'data-testid': 'home-close', onclick: () => hideHome(true) }, icon('x', 20)) : null),
+      h('nav', { class: 'strows' },
+        row('newFile', 'جديد', 'home-new', go(async () => { if (await newDocDialog(app)) await app.actions.get('home.add').run(); })),
+        row('open', 'فتح', 'home-open', go(() => projectsDialog(app))),
+        row('save', 'حفظ', 'home-save', async () => { await app.saveNow(); toast('حُفظ'); }),
+        row('saveAll', 'حفظ باسم', 'home-saveas', go(() => app.saveAs?.())),
+        row('settings', 'إعدادات', 'home-settings', () => settingsDialog(app)),
+        row('logOut', 'إنهاء', 'home-exit', async () => { await app.saveNow(); toast('حُفظ'); setTimeout(() => window.close(), 300); })),
+      cards);
     home.hidden = false;
     document.body.classList.add('at-home');
-  }
-  function homeBtn(ic, label, testid, fn) {
-    return h('button', { type: 'button', class: 'home-btn', 'data-testid': testid, onclick: fn }, icon(ic, 22), h('span', {}, label));
   }
   function hideHome(fs) {
     home.hidden = true;
     document.body.classList.remove('at-home');
-    // ملء الشاشة على الجوال عند فتح مشروع
     if (fs && ui === 'mobile' && document.documentElement.requestFullscreen && !document.fullscreenElement) {
       document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
     }
     requestAnimationFrame(() => app.viewport.fit());
   }
   shellEl.append(home);
-  app.on('home', () => showHome());
+  app.on('home', () => showHome(false));
   app.showHome = showHome;
   app.hideHome = hideHome;
+
+  // ---------- التلميح: اسم الأداة بكلمة واحدة عند الضغط المطوّل ----------
+  installTooltips();
 
   return {
     async init({ withHome }) {
       uiPref = (await getSetting('uiPref', 'auto')) || 'auto';
       relayout();
-      selectTab((await getSetting('lastTab', 'edit')) || 'edit');
-      if (withHome) await showHome();
+      selectTab((await getSetting('lastTab', 'images')) || 'images');
+      syncTop();
+      if (withHome) await showHome(false);
     },
     selectTab,
-    mainTabs
+    mainTabs: catBar
   };
+}
+
+// ---------- العدسة ----------
+function lensPopover(app, anchor) {
+  document.querySelector('.lenspop')?.remove();
+  const vp = app.viewport;
+  const toZ = (v) => Math.pow(2, v / 50);
+  const fromZ = (z) => Math.round(Math.log2(z) * 50);
+  const lbl = h('b', { 'data-testid': 'lens-val' }, `${Math.round(vp.zoom * 100)}%`);
+  const rng = h('input', { type: 'range', min: -250, max: 250, value: fromZ(vp.zoom), 'aria-label': 'التكبير', 'data-testid': 'lens-range' });
+  const upd = () => { lbl.textContent = `${Math.round(vp.zoom * 100)}%`; rng.value = fromZ(vp.zoom); };
+  rng.addEventListener('input', () => { vp.setZoom(toZ(+rng.value)); lbl.textContent = `${Math.round(vp.zoom * 100)}%`; });
+  const b = (ic, label, fn, testid) => h('button', { type: 'button', class: 'btn', title: label, 'aria-label': label, 'data-testid': testid, onclick: () => { fn(); upd(); } }, icon(ic, 20));
+  const pop = h('div', { class: 'lenspop', 'data-testid': 'lenspop' },
+    b('zoomOut', 'تصغير', () => vp.setZoom(vp.zoom / 1.25), 'lens-out'), rng, b('zoomIn', 'تكبير', () => vp.setZoom(vp.zoom * 1.25), 'lens-in'), lbl,
+    b('fit', 'ملاءمة', () => vp.fit(), 'lens-fit'), b('scan', '100%', () => vp.setZoom(1), 'lens-100'));
+  document.body.append(pop);
+  const r = anchor.getBoundingClientRect();
+  pop.style.top = `${r.bottom + 6}px`;
+  setTimeout(() => document.addEventListener('pointerdown', function off(e) {
+    if (!pop.contains(e.target) && !anchor.contains(e.target)) {
+      pop.remove();
+      document.removeEventListener('pointerdown', off, true);
+    }
+  }, true), 0);
+}
+
+// ---------- المعاينة ▶: التصميم وحده كما سيُحفظ ----------
+function openPreview(app) {
+  document.querySelector('.previewscreen')?.remove();
+  const c = app.renderer.renderDoc(app.doc, { scale: Math.min(1, 2000 / Math.max(app.doc.width, app.doc.height)), background: true });
+  c.className = 'pv-img';
+  const el = h('div', { class: 'previewscreen', role: 'dialog', 'aria-label': 'معاينة', 'data-testid': 'preview', onclick: () => el.remove() }, c);
+  document.body.append(el);
+}
+
+// ---------- التلميح ----------
+let tipsOn = false;
+function installTooltips() {
+  if (tipsOn) return;
+  tipsOn = true;
+  let timer = null;
+  let tip = null;
+  const hide = () => {
+    clearTimeout(timer);
+    tip?.remove();
+    tip = null;
+  };
+  document.addEventListener('pointerdown', (e) => {
+    hide();
+    if (e.pointerType === 'mouse') return;
+    const b = e.target.closest?.('.btn[title]');
+    if (!b || b.closest('.ctxmenu,.modal')) return;
+    timer = setTimeout(() => {
+      tip = h('div', { class: 'tipbubble', 'data-testid': 'tip' }, b.getAttribute('title'));
+      document.body.append(tip);
+      const r = b.getBoundingClientRect();
+      const t = tip.getBoundingClientRect();
+      tip.style.left = `${Math.max(8, Math.min(innerWidth - t.width - 8, r.left + r.width / 2 - t.width / 2))}px`;
+      tip.style.top = `${r.top > t.height + 16 ? r.top - t.height - 8 : r.bottom + 8}px`;
+      b._longTip = true;
+      setTimeout(hide, 1800);
+    }, 450);
+  }, true);
+  document.addEventListener('pointerup', () => clearTimeout(timer), true);
+  document.addEventListener('pointercancel', hide, true);
+  // بعد التلميح لا تُنفَّذ الأداة
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest?.('.btn');
+    if (b?._longTip) {
+      b._longTip = false;
+      e.stopPropagation();
+      e.preventDefault();
+    }
+  }, true);
 }
 
 // ---------- الإعدادات ----------
 export async function settingsDialog(app) {
   const theme = (await getSetting('theme', 'dark')) || 'dark';
   const body = h('div', { class: 'form' },
-    selectBox([['auto', 'تلقائي حسب الجهاز'], ['mobile', 'واجهة الجوال'], ['tablet', 'واجهة التابلت'], ['laptop', 'واجهة اللابتوب']], app.getUiPref(), (v) => app.setUiPref(v), { label: 'الواجهة', testid: 'set-ui' }),
-    selectBox([['dark', 'داكنة (الافتراضي)'], ['light', 'فاتحة']], theme, async (v) => { await setSetting('theme', v); applyTheme(v); }, { label: 'السمة', testid: 'set-theme' }),
-    toggle('ضغط القلم يغيّر حجم الفرشاة (S Pen)', app.pressureOn !== false, (v) => app.setPressure?.(v), 'set-pressure'),
-    toggle('القلم يرسم فقط، والإصبع يحرّك العرض', !!app.penOnly, (v) => app.setPenOnly?.(v), 'set-penonly'),
-    h('p', { class: 'hint' }, 'الإصدار ' + __APP_VERSION__ + ' — يعمل بلا إنترنت، وملفاتك على جهازك فقط.'));
-  if (app.openGuide) body.append(iconBtn('guide', 'دليل الأدوات', () => app.openGuide(), { testid: 'set-guide' }));
-  if (app.openShortcuts) body.append(iconBtn('keyboard', 'اختصارات لوحة المفاتيح', () => app.openShortcuts(), { testid: 'set-keys' }));
+    selectBox([['auto', 'تلقائي'], ['mobile', 'جوال'], ['tablet', 'تابلت'], ['laptop', 'لابتوب']], app.getUiPref(), (v) => app.setUiPref(v), { label: 'الواجهة', testid: 'set-ui' }),
+    selectBox([['dark', 'داكنة'], ['light', 'فاتحة']], theme, async (v) => { await setSetting('theme', v); applyTheme(v); }, { label: 'السمة', testid: 'set-theme' }),
+    toggle('الإيماءات', app.gestures !== false, (v) => app.setGestures?.(v), 'set-gestures'),
+    toggle('ضغط القلم', app.pressureOn !== false, (v) => app.setPressure?.(v), 'set-pressure'),
+    toggle('القلم فقط', !!app.penOnly, (v) => app.setPenOnly?.(v), 'set-penonly'),
+    h('div', { class: 'row-btns' },
+      app.openGuide ? h('button', { type: 'button', class: 'btn small', 'data-testid': 'set-guide', onclick: () => app.openGuide() }, icon('guide', 18), ' الدليل') : null,
+      app.openShortcuts ? h('button', { type: 'button', class: 'btn small', 'data-testid': 'set-keys', onclick: () => app.openShortcuts() }, icon('keyboard', 18), ' الاختصارات') : null),
+    h('p', { class: 'ver' }, 'لوحة ' + __APP_VERSION__));
   await modal('الإعدادات', body, [{ label: 'تم', value: null, primary: true, testid: 'set-done' }]);
 }
 
 export function applyTheme(t) {
   document.documentElement.dataset.theme = t === 'light' ? 'light' : 'dark';
 }
+
+export { pickFiles, importFiles, slider, PropsPanel };

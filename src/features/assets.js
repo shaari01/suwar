@@ -2,7 +2,7 @@
 // كل شيء يُحفظ على الجهاز (IndexedDB) ويعمل بلا إنترنت.
 import { getSetting, setSetting, saveElement } from '../core/store.js';
 import { registerSection, propSlider } from '../ui/props.js';
-import { h, iconBtn, modal, toast, selectBox, pickFiles, promptDialog, confirmDialog, toggle, busy } from '../ui/dom.js';
+import { h, iconBtn, modal, toast, selectBox, pickFiles, promptDialog, confirmDialog, toggle, busy, colorField } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { mk, ctx2d, blobToCanvas, thumbnail } from '../core/canvas.js';
 import { createImageLayer } from '../core/doc.js';
@@ -230,7 +230,7 @@ export function renderText(t) {
   return c;
 }
 
-async function ensureFont(t) {
+export async function ensureFont(t) {
   try {
     await document.fonts.load(`${t.bold ? 700 : 400} ${t.size}px "${t.font}"`, t.value);
   } catch {}
@@ -250,11 +250,11 @@ export async function addTextLayer(app, at, value) {
     l.y = at.y;
   }
   app.addLayer(l, { label: 'نص جديد' });
-  app.showTab?.('props');
+  if (app.ui === 'laptop') app.showTab?.('props');
   return l;
 }
 
-function rerender(l) {
+export function rerender(l) {
   l.src = renderText(l.text);
   // القناع والترميم مرسومان على الشكل القديم؛ مع تغيّر المقاس لا يصلحان
   if (l.mask && (l.mask.width !== l.src.width || l.mask.height !== l.src.height)) l.mask = null;
@@ -288,11 +288,7 @@ async function textEditor(app, l) {
     await ensureFont({ ...t, font: v });
     set('الخط', 'font', v);
   }, { label: 'الخط', testid: 'text-font' });
-  const color = (k, label, testid) => {
-    const inp = h('input', { type: 'color', value: t[k], 'data-testid': testid, 'aria-label': label });
-    inp.addEventListener('change', () => set(label, k, inp.value));
-    return h('label', { class: 'field' }, h('span', {}, label), inp);
-  };
+  const color = (k, label, testid) => colorField(label, t[k], (v) => set(label, k, v), { testid });
   const seg = h('div', { class: 'segmented', 'data-testid': 'text-align' }, [['right', 'يمين'], ['center', 'وسط'], ['left', 'يسار']].map(([v, txt]) =>
     h('button', { type: 'button', class: t.align === v ? 'on' : '', 'data-v': v, onclick: () => { set('محاذاة النص', 'align', v); app.emit('props-refresh'); } }, txt)));
   const slide = (k, label, min, max, testid) => propSlider(app, t, k, { label, min, max, testid, set: (v) => { t[k] = v; rerender(l); }, structure: true });
@@ -301,7 +297,7 @@ async function textEditor(app, l) {
     h('div', { class: 'row', style: { gap: '6px', alignItems: 'flex-end' } }, h('div', { style: { flex: 1 } }, fontSel),
       iconBtn('font', 'خطوطي', () => assetsDialog(app), { testid: 'text-myfonts' })),
     slide('size', 'الحجم', 8, 600, 'text-size'),
-    h('div', { class: 'row', style: { gap: '8px' } }, color('color', 'اللون', 'text-color'), color('strokeColor', 'لون الحد', 'text-stroke-color')),
+    color('color', 'اللون', 'text-color'), color('strokeColor', 'لون الحد', 'text-stroke-color'),
     slide('stroke', 'سماكة الحد', 0, 30, 'text-stroke'),
     seg,
     toggle('عريض', t.bold, (v) => set('عريض', 'bold', v), 'text-bold'),
@@ -313,14 +309,12 @@ class TextTool {
     this.label = 'نص';
   }
   options() {
-    return h('div', { class: 'row', style: { flexWrap: 'nowrap' } },
-      h('span', { class: 'hint' }, 'المس مكان النص على الصورة. غيّر خطه ولونه وحجمه من «الخصائص».'),
-      iconBtn('font', 'خطوطي', () => assetsDialog(this.app), { testid: 'text-assets' }));
+    return null;
   }
   async down(e) {
     // ننتقل لأداة النقل أولًا حتى تبقى إضافة النص وتعديلاته في معاينة واحدة (✓ أو ✗)
     this.app.setTool('move');
-    await addTextLayer(this.app, { x: e.x, y: e.y });
+    await (this.app.newText ? this.app.newText({ x: e.x, y: e.y }) : addTextLayer(this.app, { x: e.x, y: e.y }));
   }
   move() {}
   up() {}

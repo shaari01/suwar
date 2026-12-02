@@ -60,15 +60,15 @@ export const tests = {
     assert.equal(await page.evaluate(() => __app.doc.layers.filter((l) => l.type === 'adjust').length), cases.length, 'كل واحدة طبقة ضبط');
     // خريطة التدرج: قالب جاهز وإضافة لون
     await page.evaluate(() => (__app.selected.visible = true));
-    await page.getByTestId('gm-preset').nth(3).click();
+    const n0 = await page.evaluate(() => __app.selected.params.stops.length);
     await page.getByTestId('gm-add').click();
-    assert.equal(await page.evaluate(() => __app.selected.params.stops.length), 4);
+    assert.equal(await page.evaluate(() => __app.selected.params.stops.length), n0 + 1);
     await shot('adjust-v2');
   },
 
-  async 'حذف الخلفية بضغطة من تبويب الضبط'({ page, assert, fixture }) {
+  async 'حذف الخلفية بضغطة من تبويب التحديد'({ page, assert, fixture }) {
     await importVia(page, [await fixture('subject', 600, 600)]);
-    await page.getByTestId('mtab-adjust').click();
+    await page.getByTestId('mtab-select').click();
     await page.getByTestId('ti-removebg').click();
     await page.waitForFunction(() => __app.selected?.mask, null, { timeout: 60000 });
     const a = await page.evaluate(() => {

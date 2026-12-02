@@ -17,7 +17,7 @@ export const tests = {
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
     assert.equal(overflow, false);
     await page.getByTestId('mtab-repair').tap();
-    assert.ok(await page.getByTestId('tool-retouch').isVisible());
+    assert.ok(await page.getByTestId('ti-heal').isVisible());
     await shot('tablet');
   }
 };

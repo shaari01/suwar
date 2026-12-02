@@ -1,0 +1,433 @@
+// «لوحة» بنموذج «كلمة» (التصحيحات الموحّدة §2 و§8 و§10، والرسالة 4 البند 1):
+// ثمانية تبويبات حسب نوع العمل. كل أداة أيقونة فقط، وأوامرها الفرعية (cmds) في قائمتها السياقية
+// وفي صف صفحة العزل، لا على الشاشة الرئيسية.
+//
+// الأداة: { id, icon, label (كلمة واحدة), name و hint (للدليل فقط), key, need, iso, start, direct, menu, cmds }
+//   iso: { tool, mode, layer: 'image' | 'none' | 'text' | 'style' }  تفتح صفحة العزل على الجوال
+//   direct(app): أمر بلمسة واحدة.  menu: أوامر فقط، تظهر قائمة صغيرة بجانب الزر.
+//   start(app): يعمل عند فتح الأداة (مثل إضافة طبقة الضبط).
+// الأمر: { icon, label, run } أو slider { min, max, step, unit, get(app), set(app, v), hist } أو color { get, set }
+//   أو choice { options, get, set } أو panel(app) => عنصر يُفتح في ورقة سفلية، و on(app) لحالة التفعيل.
+import { toast, h, pickFiles, modal, promptDialog } from './dom.js';
+import { importFiles, newDocDialog, projectsDialog } from './io.js';
+import { duplicateLayer, deleteLayer, moveLayer, flattenImage, rasterizeLayer, mergeDown, groupLayer, ungroup, fitLayerToDoc } from '../core/ops.js';
+import { layerBounds, BLEND_MODES, findLayer } from '../core/doc.js';
+import { deepCloneKeepRasters, uid } from '../core/util.js';
+import { canvasSizeDialog } from './tabs.js';
+import { VIEW_MODES } from '../tools/cut.js';
+
+export const CATS = [
+  { id: 'images', icon: 'images', label: 'صور', name: 'صور' },
+  { id: 'select', icon: 'cut', label: 'تحديد', name: 'تحديد وقص' },
+  { id: 'adjust', icon: 'sunMoon', label: 'ضبط', name: 'ضبط' },
+  { id: 'transform', icon: 'move3d', label: 'تحويل', name: 'تحويل' },
+  { id: 'fx', icon: 'wandSparkles', label: 'مؤثرات', name: 'مؤثرات (fx)' },
+  { id: 'harmony', icon: 'blend', label: 'انسجام', name: 'انسجام' },
+  { id: 'repair', icon: 'bandage', label: 'إصلاح', name: 'إصلاح' },
+  { id: 'text', icon: 'type', label: 'نص', name: 'نص' }
+];
+
+// ---------------------------------------------------------------- مساعدات
+const sel = (app) => app.selected;
+const img = (app) => (app.selected?.type === 'image' ? app.selected : null);
+const txt = (app) => (app.selected?.type === 'image' && app.selected.text ? app.selected : null);
+const adjL = (app) => (app.selected?.type === 'adjust' ? app.selected : null);
+const redraw = (app) => app.viewport?.draw();
+
+/** لماذا لا تعمل الأداة الآن (أو null) */
+export function needOf(app, it) {
+  const l = app.selected;
+  switch (it.need) {
+    case 'image': return l?.type === 'image' ? null : 'اختر صورة';
+    case 'layer': return l ? null : 'اختر طبقة';
+    case 'text': return l?.text ? null : 'اختر نصًّا';
+    case 'style': return l && (l.type === 'image' || l.type === 'group') ? null : 'اختر صورة';
+    default: return null;
+  }
+}
+
+/** مقبض منزلق لخاصية في كائن (مع نقطة تراجع واحدة لكل سحبة) */
+const prop = (icon, label, obj, key, min, max, { step = 1, unit = '', scale = 1, after } = {}) => ({
+  icon, label, slider: {
+    min, max, step, unit,
+    get: (app) => { const o = obj(app); return o ? Math.round((o[key] ?? 0) * scale * 100) / 100 : 0; },
+    set: (app, v) => { const o = obj(app); if (!o) return; o[key] = v / scale; after?.(app, o); }
+  }
+});
+/** منزلق لإعداد أداة (بلا تاريخ) */
+const tprop = (icon, label, tool, key, min, max, step = 1) => ({
+  icon, label, slider: {
+    min, max, step, hist: false,
+    get: (app) => app.tools[tool]?.[key] ?? 0,
+    set: (app, v) => { app.tools[tool][key] = v; redraw(app); }
+  }
+});
+const setTool = (tool, key, v) => (app) => { app.tools[tool][key] = v; app.emit('tool-options'); redraw(app); };
+const onIs = (tool, key, v) => (app) => app.tools[tool]?.[key] === v;
+
+// ---------------------------------------------------------------- الأوامر العامة (البيت، والتحرير، والطبقة)
+let clipboard = null;
+function copyLayer(app) {
+  const l = sel(app);
+  if (!l) return toast('اختر طبقة');
+  clipboard = deepCloneKeepRasters(l);
+  toast('نُسخ');
+}
+function pasteLayer(app) {
+  if (!clipboard) return toast('لا شيء منسوخ');
+  const c = deepCloneKeepRasters(clipboard);
+  const reid = (l) => { l.id = uid('ly'); l.children?.forEach(reid); };
+  reid(c);
+  if (c.x != null) { c.x += 20; c.y += 20; }
+  app.addLayer(c, { label: 'لصق' });
+}
+export const hasClip = () => !!clipboard;
+
+async function addFromDevice(app) {
+  const files = await pickFiles({ accept: 'image/*,.psd,.lawha', multiple: true });
+  if (files.length) await importFiles(app, files);
+}
+async function importFromPrograms(app) {
+  const files = await pickFiles({ accept: '.zip,.png,.webp,.lawha,application/zip', multiple: true });
+  if (!files.length) return;
+  const { importLayersPackage } = await import('../features/exchange.js');
+  for (const f of files) {
+    if (/\.zip$/i.test(f.name)) await importLayersPackage(app, f);
+    else await importFiles(app, [f]);
+  }
+}
+/** يبدّل صورة الطبقة ويُبقي مكانها وعرضها الظاهر */
+async function replaceImage(app) {
+  const l = img(app);
+  if (!l) return toast('اختر صورة');
+  const [f] = await pickFiles({ accept: 'image/*', multiple: false });
+  if (!f) return;
+  const { blobToCanvas } = await import('../core/canvas.js');
+  const c = await blobToCanvas(f);
+  const w0 = l.src.width * Math.abs(l.sx);
+  app.edit('استبدال الصورة', () => {
+    const k = w0 / c.width;
+    l.src = c;
+    l.sx = Math.sign(l.sx || 1) * k;
+    l.sy = Math.sign(l.sy || 1) * k;
+    l.mask = null;
+    l.retouch = null;
+    l.warp = null;
+  });
+}
+function alignLayer(app, v) {
+  const l = img(app);
+  if (!l) return toast('اختر صورة');
+  const d = app.doc;
+  const b = layerBounds(l);
+  app.edit('محاذاة', () => {
+    if (v === 'ch') l.x += d.width / 2 - (b.x + b.w / 2);
+    if (v === 'cv') l.y += d.height / 2 - (b.y + b.h / 2);
+    if (v === 'r') l.x += d.width - (b.x + b.w);
+    if (v === 'l') l.x -= b.x;
+    if (v === 't') l.y -= b.y;
+    if (v === 'b') l.y += d.height - (b.y + b.h);
+  });
+}
+function arrange(app, how) {
+  const l = sel(app);
+  if (!l) return toast('اختر طبقة');
+  if (how === 'up') return moveLayer(app, l.id, +1);
+  if (how === 'down') return moveLayer(app, l.id, -1);
+  const f = findLayer(app.doc, l.id);
+  app.edit('ترتيب الطبقة', () => {
+    f.list.splice(f.index, 1);
+    if (how === 'top') f.list.push(l);
+    else f.list.unshift(l);
+  });
+}
+
+/** الأوامر العامة بمعرّفات ثابتة (القائمة النصية في اللابتوب، والاختصارات، والبيت) */
+export function buildActions(app) {
+  const A = (id, icon, label, run, key = '', group = 'عام') => ({ id, icon, label, run, key, group });
+  return [
+    A('home.new', 'newFile', 'جديد', () => newDocDialog(app), 'Ctrl+N', 'ملف'),
+    A('home.open', 'open', 'فتح', () => projectsDialog(app), 'Ctrl+O', 'ملف'),
+    A('home.save', 'save', 'حفظ', async () => { await app.saveNow(); toast('حُفظ'); }, 'Ctrl+S', 'ملف'),
+    A('home.saveas', 'saveAll', 'حفظ باسم', () => app.saveAs?.(), 'Ctrl+Shift+S', 'ملف'),
+    A('home.settings', 'settings', 'إعدادات', () => app.openSettings?.(), '', 'ملف'),
+    A('home.exit', 'logOut', 'إنهاء', async () => { await app.saveNow(); app.emit('home'); }, '', 'ملف'),
+    A('home.add', 'imagePlus', 'إضافة صورة', () => addFromDevice(app), 'Ctrl+I', 'ملف'),
+    A('home.fromapps', 'fileInput', 'من برامجي', () => importFromPrograms(app), '', 'ملف'),
+    A('home.assets', 'package', 'موادي', async () => (await import('../features/assets.js')).assetsDialog(app), '', 'ملف'),
+    A('edit.undo', 'undo', 'تراجع', () => app.undo(), 'Ctrl+Z', 'تحرير'),
+    A('edit.redo', 'redo', 'تقدّم', () => app.redo(), 'Ctrl+Y', 'تحرير'),
+    A('edit.copy', 'copy', 'نسخ', () => copyLayer(app), 'Ctrl+C', 'تحرير'),
+    A('edit.paste', 'paste', 'لصق', () => pasteLayer(app), 'Ctrl+V', 'تحرير'),
+    A('edit.dup', 'copyPlus', 'تكرار', () => sel(app) ? duplicateLayer(app) : toast('اختر طبقة'), 'Ctrl+J', 'تحرير'),
+    A('edit.del', 'trash', 'حذف', () => sel(app) ? deleteLayer(app) : toast('اختر طبقة'), 'Delete', 'تحرير'),
+    A('edit.move', 'pointer', 'تحديد', () => app.setTool('move'), 'V', 'تحرير'),
+    A('edit.hand', 'hand', 'يد', () => app.setTool('hand'), 'H', 'تحرير'),
+    A('edit.fit', 'fit', 'ملاءمة', () => app.viewport.fit(), 'Ctrl+0', 'عرض'),
+    A('edit.merge', 'merge', 'دمج للأسفل', () => sel(app) && mergeDown(app), 'Ctrl+E', 'طبقة'),
+    A('edit.group', 'group', 'تجميع', () => { const l = sel(app); if (l) (l.type === 'group' ? ungroup(app) : groupLayer(app)); }, 'Ctrl+G', 'طبقة'),
+    A('edit.flatten', 'squareStack', 'تسطيح الكل', () => flattenImage(app), '', 'طبقة'),
+    A('edit.rasterize', 'layers2', 'تسطيح الطبقة', () => sel(app) && rasterizeLayer(app), '', 'طبقة'),
+    A('edit.front', 'bringFront', 'للأمام', () => arrange(app, 'up'), 'Ctrl+]', 'طبقة'),
+    A('edit.back', 'sendBack', 'للخلف', () => arrange(app, 'down'), 'Ctrl+[', 'طبقة'),
+    A('edit.top', 'toTop', 'أعلى الكل', () => arrange(app, 'top'), 'Ctrl+Shift+]', 'طبقة'),
+    A('edit.bottom', 'toBottom', 'أسفل الكل', () => arrange(app, 'bottom'), 'Ctrl+Shift+[', 'طبقة'),
+    A('edit.canvas', 'scaling', 'حجم اللوحة', () => canvasSizeDialog(app), 'Ctrl+Alt+C', 'صورة'),
+    A('edit.preview', 'play', 'معاينة', () => app.openPreview?.(), '', 'عرض')
+  ];
+}
+
+// ---------------------------------------------------------------- أدوات التبويبات
+export function buildCatalog(app) {
+  // ---------- تحديد وقص ----------
+  const cutT = () => app.tools.cut;
+  const op = [
+    { icon: 'plus', label: 'إضافة', run: setTool('cut', 'op', 'add'), on: onIs('cut', 'op', 'add') },
+    { icon: 'minus', label: 'طرح', run: setTool('cut', 'op', 'sub'), on: onIs('cut', 'op', 'sub') }
+  ];
+  const view = { icon: 'eye', label: 'عرض', run: (a) => { const t = cutT(); const i = VIEW_MODES.findIndex(([v]) => v === t.view); t.view = VIEW_MODES[(i + 1) % VIEW_MODES.length][0]; toast(VIEW_MODES.find(([v]) => v === t.view)[1]); redraw(a); } };
+  const cut = (mode) => ({ need: 'image', iso: { tool: 'cut', mode } });
+  const refine = (key, label, icon, min, max) => prop(icon, label, (a) => img(a)?.mask ? img(a).refine : null, key, min, max);
+  const select = [
+    { id: 'subject', icon: 'person', label: 'تلقائي', name: 'العنصر الرئيسي', hint: 'قص تلقائي بالذكاء الاصطناعي (يعمل على الجهاز)', ...cut('brush'),
+      start: (a) => { if (!img(a)?.mask) return a.tools.cut.runSubject(); },
+      cmds: [{ icon: 'person', label: 'عنصر', run: (a) => a.tools.cut.runSubject() }, ...op, tprop('brush', 'حجم', 'cut', 'size', 4, 300), view] },
+    { id: 'removebg', icon: 'eraser', label: 'خلفية', name: 'حذف الخلفية', hint: 'بلمسة واحدة: يبقى العنصر الرئيسي وتُحذف الخلفية', need: 'image', direct: (a) => a.tools.cut.runSubject() },
+    { id: 'click', icon: 'click', label: 'نقر', name: 'التحديد بالنقر', hint: 'المس منطقة فتُحدَّد حسب تقارب الألوان', key: 'W', ...cut('click'),
+      cmds: [...op, tprop('gauge', 'تسامح', 'cut', 'tolerance', 5, 100), view] },
+    { id: 'brush', icon: 'brush', label: 'فرشاة', name: 'التحديد بالفرشاة', hint: 'إضافة أو طرح بالفرشاة', key: 'B', ...cut('brush'),
+      cmds: [...op, tprop('brush', 'حجم', 'cut', 'size', 4, 300), tprop('feather', 'صلابة', 'cut', 'hardness', 0, 100), view] },
+    { id: 'lasso', icon: 'lasso', label: 'لاسو', name: 'لاسو', hint: 'ارسم حدود العنصر بإصبعك', key: 'L', ...cut('lasso'), cmds: [...op, view] },
+    { id: 'shape', icon: 'marquee', label: 'شكل', name: 'تحديد مستطيل أو بيضاوي', hint: 'اسحب مستطيلًا أو بيضاويًا', key: 'M', ...cut('rect'),
+      cmds: [
+        { icon: 'square', label: 'مستطيل', run: setTool('cut', 'mode', 'rect'), on: onIs('cut', 'mode', 'rect') },
+        { icon: 'circle', label: 'بيضاوي', run: setTool('cut', 'mode', 'ellipse'), on: onIs('cut', 'mode', 'ellipse') },
+        ...op, view] },
+    { id: 'hair', icon: 'waves', label: 'شعر', name: 'فرشاة الشعر', hint: 'التقاط الشعر والحواف الدقيقة', ...cut('hair'), cmds: [...op, tprop('brush', 'حجم', 'cut', 'size', 4, 300), view] },
+    { id: 'refine', icon: 'feather', label: 'حواف', name: 'تنقيح الحواف', hint: 'نصف القطر، والنعومة، والتباين، وإزاحة الحافة، وتنظيف لونها', need: 'image', iso: { tool: 'hand' },
+      start: (a) => { if (!img(a)?.mask) toast('لا قناع بعد'); },
+      cmds: [refine('radius', 'ذكي', 'scan', 0, 40), refine('feather', 'نعومة', 'feather', 0, 30), refine('contrast', 'تباين', 'contrast', 0, 100), refine('shift', 'إزاحة', 'shrink', -100, 100), refine('decontam', 'تنظيف', 'droplet', 0, 100), view] },
+    { id: 'mask', icon: 'mask', label: 'قناع', name: 'القناع', hint: 'عكس، مسح، تعطيل، نسخ المحدد إلى طبقة، حفظ في العناصر', need: 'image', menu: true,
+      cmds: [
+        { icon: 'contrast', label: 'عكس', run: (a) => a.tools.cut.invert() },
+        { icon: 'reset', label: 'مسح', run: (a) => a.tools.cut.clearMask() },
+        { icon: 'eyeOff', label: 'تعطيل', run: (a) => { const l = img(a); if (l?.mask) a.edit(l.maskOn ? 'تعطيل القناع' : 'تفعيل القناع', () => (l.maskOn = !l.maskOn)); } },
+        { icon: 'copy', label: 'نسخ', run: (a) => a.tools.cut.extract() },
+        { icon: 'library', label: 'حفظ', run: async (a) => { const l = img(a); if (l) (await import('../features/library.js')).saveDialog(a, l); } }
+      ] }
+  ];
+
+  // ---------- ضبط ----------
+  const P = (a) => adjL(a)?.params;
+  const ps = (icon, label, key, min = -100, max = 100, unit = '') => prop(icon, label, P, key, min, max, { unit });
+  const panel = (label = 'إعدادات') => ({ icon: 'sliders', label, panel: async (a) => { const l = adjL(a); if (!l) return null; const { EDITORS } = await import('../features/adjustments.js'); return EDITORS[l.kind]?.(a, l); } });
+  const maskCmds = [
+    { icon: 'paint', label: 'قناع', run: (a) => { a.tools.adjmask.op = 'add'; a.setTool('adjmask'); }, on: (a) => a.toolName === 'adjmask' && a.tools.adjmask.op === 'add' },
+    { icon: 'erase', label: 'محو', run: (a) => { a.tools.adjmask.op = 'sub'; a.setTool('adjmask'); }, on: (a) => a.toolName === 'adjmask' && a.tools.adjmask.op === 'sub' },
+    tprop('brush', 'حجم', 'adjmask', 'size', 10, 400)
+  ];
+  const adj = (id, kind, icon, label, name, hint, cmds, key) => ({
+    id, icon, label, name, hint, key, iso: { tool: 'hand', layer: 'none' },
+    start: async (a) => {
+      const l = adjL(a);
+      if (l?.kind === kind) return;
+      const { addAdjustLayer } = await import('../features/adjustments.js');
+      addAdjustLayer(a, kind);
+    },
+    cmds: [...cmds, ...maskCmds]
+  });
+  const adjust = [
+    adj('brightness', 'brightness', 'sun', 'سطوع', 'السطوع والتباين', 'طبقة ضبط: السطوع والتباين', [ps('sun', 'سطوع', 'brightness'), ps('contrast', 'تباين', 'contrast')]),
+    adj('exposure', 'exposure', 'aperture', 'تعريض', 'التعريض', 'تفتيح الصورة أو تعتيمها كلها', [ps('aperture', 'تعريض', 'exposure')]),
+    adj('shadows', 'shadowsHighlights', 'sunDim', 'ظلال', 'الظلال والإضاءات', 'رفع المناطق الداكنة أو خفض الفاتحة', [ps('moon', 'ظلال', 'shadows'), ps('sun', 'إضاءات', 'highlights')]),
+    adj('clarity', 'clarity', 'focus', 'وضوح', 'الوضوح والحدة', 'تباين محلي وحدة للتفاصيل', [ps('focus', 'وضوح', 'clarity'), ps('crosshair', 'حدة', 'sharpness', 0, 100), ps('circle', 'قطر', 'radius', 4, 40)]),
+    adj('vibrance', 'vibrance', 'droplet', 'تشبع', 'الحيوية والتشبع', 'تقوية الألوان الباهتة والتشبع', [ps('droplet', 'حيوية', 'vibrance'), ps('palette', 'تشبع', 'saturation')]),
+    adj('temp', 'temperature', 'thermometer', 'حرارة', 'حرارة اللون', 'بارد أو دافئ، والصبغة', [ps('thermometer', 'حرارة', 'temperature'), ps('pipette', 'صبغة', 'tint')]),
+    adj('curves', 'curves', 'spline', 'منحنيات', 'المنحنيات', 'منحنى السطوع ولكل قناة لون', [panel('منحنى')], 'Ctrl+M'),
+    adj('levels', 'levels', 'levels', 'مستويات', 'المستويات', 'الأسود والأبيض والوسط', [panel('مستويات')], 'Ctrl+L'),
+    adj('bw', 'bw', 'contrast', 'رمادي', 'أبيض وأسود', 'تحويل رمادي بالتحكم في كل لون، مع صبغة', [
+      ps('flame', 'أحمر', 'reds', -200, 300), ps('sun', 'أصفر', 'yellows', -200, 300), ps('feather', 'أخضر', 'greens', -200, 300),
+      ps('droplet', 'سماوي', 'cyans', -200, 300), ps('waves', 'أزرق', 'blues', -200, 300), ps('palette', 'أرجواني', 'magentas', -200, 300),
+      { icon: 'bucket', label: 'صبغة', run: (a) => { const p = P(a); if (p) a.edit('صبغة', () => (p.tintOn = !p.tintOn)); }, on: (a) => !!P(a)?.tintOn },
+      { icon: 'pipette', label: 'لونها', color: { get: (a) => P(a)?.tintColor || '#b08850', set: (a, c) => { const p = P(a); if (p) { p.tintOn = true; p.tintColor = c; } } } },
+      ps('gauge', 'قوتها', 'tintAmount', 0, 100)]),
+    adj('hsl', 'hsl', 'palette', 'تدرج', 'التدرج والتشبع', 'تدوير الألوان والتشبع والإضاءة', [ps('palette', 'تدرج', 'hue', -180, 180), ps('droplet', 'تشبع', 'saturation'), ps('sun', 'إضاءة', 'lightness')], 'Ctrl+U'),
+    adj('balance', 'colorBalance', 'scale', 'توازن', 'توازن اللون', 'توازن الألوان في الظلال والوسط والإضاءات', [panel('توازن')]),
+    adj('denoise', 'denoise', 'cloudFog', 'ضوضاء', 'تقليل الضوضاء', 'تنعيم الحبيبات مع حفظ الحواف', [ps('cloudFog', 'قوة', 'strength', 0, 100), ps('scan', 'تفاصيل', 'detail', 0, 100), ps('circle', 'قطر', 'radius', 1, 6)]),
+    adj('gradmap', 'gradientMap', 'swatchBook', 'خريطة', 'خريطة التدرج', 'تلوين الصورة حسب سطوعها', [panel('ألوان')]),
+    adj('lut', 'lut', 'film', 'LUT', 'مرشح LUT', 'ملف تدرج لوني ‎.cube من «موادي»', [panel('مرشح'), ps('gauge', 'شدة', 'intensity', 0, 100)])
+  ];
+
+  // ---------- تحويل ----------
+  const transform = [
+    { id: 'free', icon: 'proportions', label: 'تحويل', name: 'تحويل', hint: 'قلب أفقي ورأسي، وملاءمة وتغطية، والحجم الأصلي. التحجيم والتدوير بإصبعين', key: 'Ctrl+T', need: 'image', iso: { tool: 'move' },
+      cmds: [
+        { icon: 'flip', label: 'أفقي', run: (a) => { const l = img(a); if (l) a.edit('قلب أفقي', () => (l.sx = -l.sx)); } },
+        { icon: 'flipV', label: 'رأسي', run: (a) => { const l = img(a); if (l) a.edit('قلب رأسي', () => (l.sy = -l.sy)); } },
+        { icon: 'minimize', label: 'ملاءمة', run: (a) => { const l = img(a); if (l) a.edit('ملاءمة', () => fitLayerToDoc(a, l, 'contain')); } },
+        { icon: 'fullscreen', label: 'تغطية', run: (a) => { const l = img(a); if (l) a.edit('تغطية', () => fitLayerToDoc(a, l, 'cover')); } },
+        { icon: 'reset', label: 'أصلي', run: (a) => { const l = img(a); if (l) a.edit('الحجم الأصلي', () => { l.sx = Math.sign(l.sx) || 1; l.sy = 1; l.rot = 0; }); } },
+        prop('reset', 'دوران', img, 'rot', -180, 180, { scale: 180 / Math.PI, unit: '°' })
+      ] },
+    { id: 'persp', icon: 'grid2', label: 'منظور', name: 'منظور وتشويه حر', hint: 'اسحب الزوايا الأربع', need: 'image', iso: { tool: 'warp', mode: 'perspective' },
+      cmds: [{ icon: 'reset', label: 'إلغاء', run: (a) => { const l = img(a); if (l) a.edit('إلغاء التشويه', () => (l.warp = null)); } }] },
+    { id: 'puppet', icon: 'pin', label: 'دبابيس', name: 'تشويه بالدبابيس (Puppet)', hint: 'المس لوضع دبوس، واسحبه لثني العنصر', need: 'image', iso: { tool: 'warp', mode: 'puppet' },
+      cmds: [{ icon: 'trash', label: 'حذف', run: (a) => a.tools.warp.deletePin() }, { icon: 'reset', label: 'إلغاء', run: (a) => { const l = img(a); if (l) a.edit('إلغاء التشويه', () => (l.warp = null)); } }] },
+    { id: 'crop', icon: 'crop', label: 'قص', name: 'قص اللوحة', hint: 'اسحب مستطيلًا ثم ✓', key: 'C', iso: { tool: 'crop', layer: 'none' }, cmds: [] },
+    { id: 'canvas', icon: 'scaling', label: 'لوحة', name: 'حجم اللوحة', hint: 'تغيير مقاس اللوحة دون تحجيم الطبقات', direct: (a) => canvasSizeDialog(a) },
+    { id: 'align', icon: 'alignH', label: 'محاذاة', name: 'المحاذاة مع اللوحة', hint: 'يمين، يسار، فوق، تحت، وسط أفقي، وسط رأسي', need: 'image', menu: true,
+      cmds: [['alR', 'يمين', 'r'], ['alL', 'يسار', 'l'], ['alT', 'فوق', 't'], ['alB', 'تحت', 'b'], ['alCH', 'وسط', 'ch'], ['alCV', 'منتصف', 'cv']].map(([icon, label, v]) => ({ icon, label, run: (a) => alignLayer(a, v) })) },
+    { id: 'arrange', icon: 'bringFront', label: 'ترتيب', name: 'ترتيب الطبقات', hint: 'للأمام خطوة، للخلف خطوة، أعلى الكل، أسفل الكل', need: 'layer', menu: true,
+      cmds: [['arrowUp', 'للأمام', 'up'], ['arrowDown', 'للخلف', 'down'], ['toTop', 'أعلى', 'top'], ['toBottom', 'أسفل', 'bottom']].map(([icon, label, v]) => ({ icon, label, run: (a) => arrange(a, v) })) }
+  ];
+
+  // ---------- مؤثرات ----------
+  const fxTool = (id, icon, label, name) => ({
+    id, icon, label, name, hint: name, need: 'style', iso: { tool: 'move', layer: 'style' },
+    start: async (a) => { const m = await import('../features/layerstyle.js'); m.enableEffect(a, a.selected, id); },
+    cmds: { lazy: async () => (await import('../features/layerstyle.js')).fxCmds(app, id) }
+  });
+  const fx = [
+    { id: 'blending', icon: 'layers3', label: 'مزج', name: 'خيارات المزج', hint: 'نمط الدمج، الشفافية، شفافية التعبئة، المزج حسب السطوع', need: 'style', iso: { tool: 'move', layer: 'style' },
+      start: async (a) => { const m = await import('../features/layerstyle.js'); m.enableEffect(a, a.selected, 'general'); },
+      cmds: { lazy: async () => (await import('../features/layerstyle.js')).fxCmds(app, 'general') } },
+    fxTool('dropShadow', 'copySlash', 'ظل', 'ظل خارجي (Drop Shadow)'),
+    fxTool('innerShadow', 'circleDot', 'داخلي', 'ظل داخلي (Inner Shadow)'),
+    fxTool('outerGlow', 'spotlight', 'توهج', 'توهج خارجي (Outer Glow)'),
+    fxTool('innerGlow', 'lightbulb', 'إشعاع', 'توهج داخلي (Inner Glow)'),
+    fxTool('bevel', 'gem', 'بروز', 'بروز ونقش (Bevel & Emboss)'),
+    fxTool('satin', 'ribbon', 'لمعان', 'لمعان (Satin)'),
+    fxTool('colorOverlay', 'bucket', 'تعبئة', 'تعبئة لونية (Color Overlay)'),
+    fxTool('gradientOverlay', 'rainbow', 'تدرج', 'تدرج (Gradient Overlay)'),
+    fxTool('patternOverlay', 'grid', 'ملمس', 'ملمس ونقش (Pattern Overlay)'),
+    fxTool('stroke', 'square', 'حدود', 'حدود (Stroke)'),
+    { id: 'fxstyle', icon: 'clipboard', label: 'نمط', name: 'نسخ المؤثرات ولصقها', hint: 'نسخ مؤثرات الطبقة، ولصقها على أخرى، أو مسحها', need: 'style', menu: true,
+      cmds: [
+        { icon: 'copy', label: 'نسخ', run: (a) => a.layerStyle?.copy() },
+        { icon: 'paste', label: 'لصق', run: (a) => a.layerStyle?.paste() },
+        { icon: 'reset', label: 'مسح', run: (a) => a.layerStyle?.clear() }
+      ] }
+  ];
+
+  // ---------- انسجام ----------
+  const H = (fn) => async (a) => { const l = img(a); if (!l) return; const m = await import('../features/harmony.js'); return fn(m, a, l); };
+  const FX = (a) => img(a)?.fx;
+  const light = (a) => { const d = a.doc; if (!d.light) d.light = { angle: -135, elevation: 40 }; return d.light; };
+  const lightCmds = [
+    prop('sunrise', 'زاوية', (a) => light(a), 'angle', -180, 180, { unit: '°', after: (a) => a.renderer.invalidate?.() }),
+    prop('sunset', 'ارتفاع', (a) => light(a), 'elevation', 5, 90, { unit: '°', after: (a) => a.renderer.invalidate?.() })
+  ];
+  const harmIso = { tool: 'harmony' };
+  const shadowPanel = { icon: 'sliders', label: 'إعدادات', panel: async (a) => { const l = a.selected; if (l?.type !== 'shadow') return null; const m = await import('../features/harmony.js'); return m.shadowBody(a, l); } };
+  const harmony = [
+    { id: 'match', icon: 'pipette', label: 'ألوان', name: 'مطابقة الألوان', hint: 'تقريب ألوان العنصر من الخلفية', need: 'image', iso: harmIso,
+      start: H((m, a, l) => { if (!l.fx.colorMatch) return m.matchColor(a, l, 0.8); }),
+      cmds: [
+        prop('gauge', 'قوة', (a) => FX(a)?.colorMatch, 'strength', 0, 100, { scale: 100, unit: '٪' }),
+        { icon: 'sun', label: 'إضاءة', run: (a) => { const cm = FX(a)?.colorMatch; if (cm) a.edit('مطابقة الإضاءة فقط', () => (cm.lumOnly = !cm.lumOnly)); }, on: (a) => !!FX(a)?.colorMatch?.lumOnly },
+        { icon: 'x', label: 'إلغاء', run: (a) => { const f = FX(a); if (f?.colorMatch) a.edit('إلغاء المطابقة', () => (f.colorMatch = null)); } }
+      ] },
+    { id: 'light', icon: 'sunDir', label: 'اتجاه', name: 'اتجاه الضوء', hint: 'اتجاه واحد للضوء في اللوحة كلها، تتبعه الإضاءة والظلال', iso: { tool: 'harmony', layer: 'none' }, cmds: lightCmds },
+    { id: 'shade', icon: 'haze', label: 'إضاءة', name: 'إضاءة وتظليل', hint: 'إضاءة العنصر حسب اتجاه الضوء', need: 'image', iso: harmIso,
+      start: (a) => { const f = FX(a); if (f && !f.light) a.edit('إضاءة العنصر', () => (f.light = { strength: 45, wrap: 50 })); },
+      cmds: [prop('gauge', 'قوة', (a) => FX(a)?.light, 'strength', 0, 100, { unit: '٪' }), prop('waves', 'انتشار', (a) => FX(a)?.light, 'wrap', 0, 100, { unit: '٪' }), ...lightCmds,
+        { icon: 'x', label: 'إزالة', run: (a) => { const f = FX(a); if (f?.light) a.edit('إزالة الإضاءة', () => (f.light = null)); } }] },
+    { id: 'contact', icon: 'footprints', label: 'تلامس', name: 'ظل التلامس', hint: 'ظل ناعم تحت العنصر حيث يلامس الأرض', need: 'image', iso: harmIso,
+      start: H((m, a, l) => m.addShadow(a, l, 'contact')), cmds: [shadowPanel] },
+    { id: 'cast', icon: 'moon', label: 'مُلقى', name: 'الظل المُلقى', hint: 'ظل يتبع اتجاه الضوء', need: 'image', iso: harmIso,
+      start: H((m, a, l) => m.addShadow(a, l, 'cast')), cmds: [shadowPanel, ...lightCmds] },
+    { id: 'wrap', icon: 'sunMedium', label: 'التفاف', name: 'التفاف الضوء', hint: 'ضوء الخلفية يلتف على حواف العنصر', need: 'image', iso: harmIso,
+      start: (a) => { const f = FX(a); if (f && !f.lightWrap) a.edit('التفاف الضوء', () => (f.lightWrap = { width: 12, strength: 60 })); },
+      cmds: [prop('circle', 'عرض', (a) => FX(a)?.lightWrap, 'width', 1, 60), prop('gauge', 'قوة', (a) => FX(a)?.lightWrap, 'strength', 0, 100, { unit: '٪' }),
+        { icon: 'x', label: 'إزالة', run: (a) => { const f = FX(a); if (f?.lightWrap) a.edit('إزالة التفاف الضوء', () => (f.lightWrap = null)); } }] },
+    { id: 'sharp', icon: 'glasses', label: 'بُعد', name: 'الحدة والبعد', hint: 'ضبابية البعد، ومطابقة حدة الخلفية', need: 'image', iso: harmIso,
+      cmds: [prop('glasses', 'ضبابية', FX, 'blur', 0, 30, { step: 0.1 }), { icon: 'focus', label: 'طابق', run: H((m, a, l) => { const v = m.matchSharpness(a, l); if (v) toast(v + ' px'); }) }] },
+    { id: 'grain', icon: 'scan', label: 'حبيبات', name: 'حبيبات موحدة', hint: 'حبيبات واحدة للوحة كلها', iso: { tool: 'hand', layer: 'none' },
+      start: async (a) => { if (a.selected?.type === 'adjust' && a.selected.kind === 'grain') return; (await import('../features/harmony.js')).addGrain(a); },
+      cmds: [ps('scan', 'كمية', 'amount', 0, 100), ps('circle', 'حجم', 'size', 0.5, 4), { icon: 'contrast', label: 'رمادي', run: (a) => { const p = P(a); if (p) a.edit('حبيبات', () => (p.mono = !p.mono)); }, on: (a) => !!P(a)?.mono }] }
+  ];
+
+  // ---------- إصلاح ----------
+  const rep = (mode) => ({ need: 'image', iso: { tool: 'retouch', mode } });
+  const size = tprop('brush', 'حجم', 'retouch', 'size', 4, 300);
+  const src = { icon: 'crosshair', label: 'مصدر', run: (a) => { const t = a.tools.retouch; t.picking = !t.picking; a.emit('tool-options'); if (t.picking) toast('المس المصدر'); }, on: (a) => !!a.tools.retouch.picking };
+  const clear = { icon: 'reset', label: 'مسح', run: (a) => a.tools.retouch.clearRetouch() };
+  const repair = [
+    { id: 'spot', icon: 'ai', label: 'لمسة', name: 'إصلاح بلمسة', hint: 'مرّر على العيب فيُملأ من محيطه', key: 'J', ...rep('spot'), cmds: [size, clear] },
+    { id: 'heal', icon: 'pill', label: 'ترميم', name: 'فرشاة الترميم (Healing)', hint: 'حدد المصدر ثم ارسم', ...rep('heal'), cmds: [src, size, clear] },
+    { id: 'clone', icon: 'stamp', label: 'ختم', name: 'الختم (Clone)', hint: 'نسخ مباشر من المصدر', key: 'S', ...rep('clone'), cmds: [src, size, clear] },
+    { id: 'remove', icon: 'ban', label: 'إزالة', name: 'إزالة عنصر', hint: 'ارسم حول العنصر فيختفي ويُملأ مكانه', ...rep('remove'), cmds: [clear] },
+    { id: 'extend', icon: 'puzzle', label: 'إكمال', name: 'إكمال جزء مقطوع', hint: 'وسّع حدود الطبقة ثم ارسم مكان الجزء الناقص', ...rep('extend'),
+      cmds: [{ icon: 'expand', label: 'توسيع', run: (a) => a.tools.retouch.extendLayer() }, size, clear] },
+    { id: 'gen', icon: 'magic', label: 'توليد', name: 'توليد بالذكاء الاصطناعي', hint: 'خدمة خارجية بمفتاحك', iso: { tool: 'generate', layer: 'none' }, cmds: [{ icon: 'lock', label: 'مفتاح', run: async () => (await import('../features/exchange.js')).genSettingsDialog() }] }
+  ];
+
+  // ---------- نص ----------
+  const T = (a) => txt(a)?.text;
+  const reText = async (a) => { const l = txt(a); if (!l) return; const m = await import('../features/assets.js'); m.rerender(l); };
+  const tset = (label, k, v) => async (a) => { const l = txt(a); if (!l) return; const m = await import('../features/assets.js'); a.edit(label, () => { l.text[k] = typeof v === 'function' ? v(l.text[k]) : v; m.rerender(l); }); };
+  const tslider = (icon, label, k, min, max) => ({ icon, label, slider: { min, max, get: (a) => T(a)?.[k] ?? 0, set: (a, v) => { const t = T(a); if (t) { t[k] = v; reText(a); } }, sync: true } });
+  const tcolor = (icon, label, k) => ({ icon, label, color: { get: (a) => T(a)?.[k] || '#ffffff', set: (a, c) => { const t = T(a); if (t) { t[k] = c; reText(a); } }, sync: true } });
+  const text = [
+    { id: 'write', icon: 'pen', label: 'كتابة', name: 'كتابة', hint: 'نص جديد، أو تعديل النص المحدد', key: 'T', menu: true,
+      cmds: [
+        { icon: 'plus', label: 'جديد', run: (a) => a.newText?.() },
+        { icon: 'textCursor', label: 'تعديل', run: (a) => (txt(a) ? a.editText?.(txt(a)) : toast('اختر نصًّا')) }
+      ] },
+    { id: 'font', icon: 'caseSensitive', label: 'خط', name: 'الخط', hint: 'الخطوط المدمجة وخطوطك', need: 'text', direct: (a) => fontPicker(a) },
+    { id: 'tsize', icon: 'textSize', label: 'حجم', name: 'حجم النص', hint: 'حجم النص', need: 'text', iso: { tool: 'move', layer: 'text' }, cmds: [tslider('textSize', 'حجم', 'size', 8, 600)] },
+    { id: 'tcolor', icon: 'baseline', label: 'لون', name: 'لون النص', hint: 'لون النص بالمنزلقات الثلاثة', need: 'text', iso: { tool: 'move', layer: 'text' }, cmds: [tcolor('baseline', 'لون', 'color')] },
+    { id: 'tstroke', icon: 'typeOutline', label: 'حدود', name: 'حدود النص', hint: 'لون حد النص وسماكته', need: 'text', iso: { tool: 'move', layer: 'text' },
+      cmds: [tslider('typeOutline', 'سماكة', 'stroke', 0, 30), tcolor('pipette', 'لون', 'strokeColor')] },
+    { id: 'talign', icon: 'textAlign', label: 'محاذاة', name: 'محاذاة النص', hint: 'يمين، وسط، يسار', need: 'text', menu: true,
+      cmds: [['alR', 'يمين', 'right'], ['alCV', 'وسط', 'center'], ['alL', 'يسار', 'left']].map(([icon, label, v]) => ({ icon, label, run: tset('محاذاة النص', 'align', v) })) },
+    { id: 'tbold', icon: 'bold', label: 'عريض', name: 'خط عريض', hint: 'عريض أو عادي', need: 'text', direct: tset('عريض', 'bold', (v) => !v), on: (a) => !!T(a)?.bold },
+    { id: 'tshadow', icon: 'highlighter', label: 'ظل', name: 'ظل النص', hint: 'ظل خفيف تحت النص', need: 'text', direct: tset('ظل النص', 'shadow', (v) => !v), on: (a) => !!T(a)?.shadow }
+  ];
+
+  // ---------- صور ----------
+  const images = [
+    { id: 'add', icon: 'imagePlus', label: 'إضافة', name: 'إضافة صورة', hint: 'من الجهاز (صورة أو PSD أو مشروع)، أو من برامجي، أو من العناصر', key: 'Ctrl+I', menu: true,
+      cmds: [
+        { icon: 'phone', label: 'جهاز', run: (a) => addFromDevice(a) },
+        { icon: 'fileInput', label: 'برامجي', run: (a) => importFromPrograms(a) },
+        { icon: 'library', label: 'عناصر', run: (a) => a.showPanel('library') }
+      ] },
+    { id: 'replace', icon: 'replace', label: 'استبدال', name: 'استبدال الصورة', hint: 'صورة أخرى في المكان والعرض نفسيهما', need: 'image', direct: (a) => replaceImage(a) },
+    { id: 'dup', icon: 'copyPlus', label: 'تكرار', name: 'تكرار الطبقة', hint: 'نسخة من الطبقة فوقها', key: 'Ctrl+J', need: 'layer', direct: (a) => duplicateLayer(a) },
+    { id: 'assets', icon: 'package', label: 'مواد', name: 'موادي', hint: 'خطوطي ومرشحاتي وملصقاتي: إضافة وحذف', direct: async (a) => (await import('../features/assets.js')).assetsDialog(a) },
+    { id: 'flatten', icon: 'squareStack', label: 'تسطيح', name: 'تسطيح اللوحة', hint: 'كل الطبقات في طبقة واحدة', direct: (a) => flattenImage(a) }
+  ];
+
+  return { images, select, adjust, transform, fx, harmony, repair, text };
+}
+
+/** أوامر الأداة (قد تكون محمّلة لاحقًا) */
+export async function cmdsOf(it) {
+  if (!it.cmds) return [];
+  if (Array.isArray(it.cmds)) return it.cmds;
+  if (!it._cmds) it._cmds = await it.cmds.lazy();
+  return it._cmds;
+}
+export const cmdsNow = (it) => (Array.isArray(it.cmds) ? it.cmds : it._cmds || []);
+
+// ---------------------------------------------------------------- اختيار الخط
+async function fontPicker(app) {
+  const l = txt(app);
+  if (!l) return;
+  const m = await import('../features/assets.js');
+  const fonts = await m.fontOptions();
+  const list = h('div', { class: 'fontlist', 'data-testid': 'font-list' });
+  const body = h('div', {}, list);
+  for (const [f, label] of fonts) {
+    list.append(h('button', { type: 'button', class: 'fontrow' + (f === l.text.font ? ' on' : ''), style: { fontFamily: `"${f}", Tajawal` }, 'data-font': f, onclick: async () => {
+      body.closeModal(null);
+      await m.ensureFont({ ...l.text, font: f });
+      app.edit('الخط', () => { l.text.font = f; m.rerender(l); });
+    } }, label));
+  }
+  list.append(h('button', { type: 'button', class: 'fontrow add', onclick: () => { body.closeModal(null); m.assetsDialog(app); } }, '+'));
+  modal('خط', body, [], { sheet: true, testid: 'font-picker' });
+}
+
+export { promptDialog };

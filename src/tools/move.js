@@ -111,11 +111,23 @@ export class MoveTool {
     this.app.changed();
   }
 
+  /** إلغاء السحب (إصبع ثانٍ أو ضغط مطوّل): يعيد القيم ويحذف نقطة التراجع بلا أثر في «تقدّم» */
   cancel() {
-    if (this.drag) {
-      this.drag = null;
-      this.app.undo();
+    const d = this.drag;
+    if (!d) return;
+    this.drag = null;
+    const l = d.l;
+    if (d.lx != null) [l.x, l.y] = [d.lx, d.ly];
+    if (d.sx0 != null) [l.sx, l.sy] = [d.sx0, d.sy0];
+    if (d.rot0 != null) l.rot = d.rot0;
+    const app = this.app;
+    app.history.undoStack.pop();
+    app.history.emit();
+    if (app.review && !app.iso && app.history.undoStack.length <= app.review.base) {
+      app.review = null;
+      app.emit('review');
     }
+    app.changed({ save: false, structure: false });
   }
 
   drawOverlay(g, vp) {

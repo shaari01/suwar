@@ -4,6 +4,7 @@ import { importVia } from './01-layers.mjs';
 export const viewport = { width: 360, height: 800 };
 export const touch = true;
 export const mobile = true;
+export const legacyUi = false;
 
 function touchKit(page) {
   let cdp;
@@ -38,20 +39,21 @@ export const tests = {
     assert.ok(strip.y + strip.height <= tabs.y + 1, 'شريط الطبقات فوق التبويبات');
     assert.ok(rail.y + rail.height <= strip.y + 1, 'الأدوات فوق شريط الطبقات');
     assert.ok(view.y + view.height <= rail.y + 1 && view.height > 380, 'مساحة العمل فوقها وكبيرة: ' + view.height);
-    assert.equal(await page.getByTestId('mtab-edit').count(), 1);
-    for (const id of ['home', 'edit', 'select', 'adjust', 'fx', 'harmony', 'repair', 'text']) {
+    for (const id of ['images', 'select', 'adjust', 'transform', 'fx', 'harmony', 'repair', 'text']) {
       const b = await page.getByTestId('mtab-' + id).boundingBox();
-      assert.ok(b && b.height <= 52 && b.width >= 36, 'تبويب مدمج ' + id + ' ' + JSON.stringify(b));
+      assert.ok(b && b.height <= 36 && b.width <= 36, 'تبويب مدمج ' + id + ' ' + JSON.stringify(b));
     }
     assert.equal(await page.getByTestId('ls-card').count(), 2, 'بطاقتان في شريط الطبقات');
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
     assert.equal(overflow, false, 'لا تمرير أفقي');
     // التبديل بين التبويبات يغيّر أدوات الشريط
     await page.getByTestId('mtab-select').tap();
-    assert.ok(await page.getByTestId('tool-cut').isVisible(), 'أدوات التحديد ظهرت');
+    assert.ok(await page.getByTestId('ti-brush').isVisible(), 'أدوات التحديد ظهرت');
     await shot('mobile-v2');
-    // قائمة ⋮ للطبقة: تكرار
-    await page.getByTestId('ls-more').first().tap();
+    // لمسة على الطبقة المحددة تفتح قائمتها: تكرار
+    await page.evaluate(() => __app.select(__app.imageLayers()[0].id));
+    await page.waitForTimeout(150);
+    await page.locator('.ls-card.sel').tap();
     await page.getByTestId('layer-menu').waitFor();
     await shot('layer-menu');
     await page.getByTestId('lm-dup').tap();
@@ -62,8 +64,7 @@ export const tests = {
   async 'المنزلق لا يتغير أثناء التمرير بالإصبع، ويتغير بالسحب الأفقي، ثم ✗ يلغي و✓ يعتمد'({ page, assert, fixture, shot }) {
     await importVia(page, [await fixture('sky', 600, 900)]);
     const { swipe, tapEl } = touchKit(page);
-    await page.getByTestId('ls-more').first().tap();
-    await page.getByTestId('lm-props').tap();
+    await page.evaluate(() => __app.showPanel('props'));
     await page.waitForTimeout(400);
     const op = page.getByTestId('opacity');
     await op.scrollIntoViewIfNeeded();
@@ -93,6 +94,7 @@ export const tests = {
 
   async 'صفحة العزل: ✕ يسأل ويُرجع كل شيء، ✓ يعتمد، وزر الرجوع مثل ✕'({ page, assert, fixture, shot }) {
     await importVia(page, [await fixture('sky', 600, 900), await fixture('subject', 300, 300)]);
+    await page.evaluate(() => __app.select(__app.imageLayers().at(-1).id));
     await page.getByTestId('mtab-select').tap();
     const n0 = await page.evaluate(() => __app.history.undoStack.length);
     const draw = async () => {
@@ -103,25 +105,25 @@ export const tests = {
       await page.mouse.up();
       await page.waitForTimeout(300);
     };
-    await page.getByTestId('tool-cut').tap();
+    await page.getByTestId('ti-brush').tap();
     await page.getByTestId('isobar').waitFor();
     assert.equal(await page.getByTestId('maintabs').isVisible(), false, 'التبويبات مخفية في العزل');
     assert.ok(await page.getByTestId('iso-ok').isVisible());
-    assert.ok(await page.getByTestId('iso-fade').isVisible(), 'منزلق شفافية بقية اللوحة');
+    assert.ok(await page.locator('.isodock .ghostcmd').isVisible(), 'أمر شفافية بقية اللوحة');
     assert.equal(await page.evaluate(() => __app.fadeOpts()?.alpha), 0.3, 'بقية الطبقات شبه شفافة');
     await draw();
     assert.ok(await page.evaluate(() => __app.history.undoStack.length) > n0, 'تغيّر شيء');
     await shot('iso');
     await page.getByTestId('iso-cancel').tap();
     await page.getByTestId('confirm-ok').waitFor();
-    assert.ok((await page.locator('.modal').textContent()).includes('تجاهل كل التغييرات والعودة؟'));
+    assert.ok((await page.locator('.modal').textContent()).includes('تجاهل التغييرات؟'));
     await page.getByTestId('confirm-ok').tap();
     await page.waitForTimeout(300);
     assert.equal(await page.evaluate(() => __app.history.undoStack.length), n0, '✕ أرجع كل التغييرات');
     assert.equal(await page.evaluate(() => !!__app.iso), false);
     assert.ok(await page.getByTestId('maintabs').isVisible());
     // ✓ يعتمد
-    await page.getByTestId('tool-cut').tap();
+    await page.getByTestId('ti-brush').tap();
     await draw();
     await page.getByTestId('iso-ok').tap();
     await page.waitForTimeout(200);
@@ -129,7 +131,7 @@ export const tests = {
     assert.equal(await page.evaluate(() => !!__app.iso), false);
     // زر الرجوع في أندرويد = ✕
     const n1 = await page.evaluate(() => __app.history.undoStack.length);
-    await page.getByTestId('tool-cut').tap();
+    await page.getByTestId('ti-brush').tap();
     await draw();
     await page.goBack();
     await page.getByTestId('confirm-ok').waitFor();

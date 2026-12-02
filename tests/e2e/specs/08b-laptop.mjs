@@ -3,10 +3,10 @@ import { importVia } from './01-layers.mjs';
 export const viewport = { width: 1366, height: 768 };
 
 export const tests = {
-  async 'اللابتوب: كل التبويبات ظاهرة بأسمائها والأدوات بجانب العمل'({ page, assert, fixture, shot }) {
+  async 'اللابتوب: كل التبويبات ظاهرة بأيقوناتها والأدوات بجانب العمل'({ page, assert, fixture, shot }) {
     assert.equal(await page.evaluate(() => document.body.dataset.ui), 'laptop');
     await importVia(page, [await fixture('sky', 900, 600)]);
-    for (const id of ['home', 'edit', 'select', 'adjust', 'fx', 'harmony', 'repair', 'text']) {
+    for (const id of ['images', 'select', 'adjust', 'transform', 'fx', 'harmony', 'repair', 'text']) {
       const t = page.getByTestId('mtab-' + id);
       assert.ok(await t.isVisible(), 'تبويب ' + id);
       const r = await t.boundingBox();
@@ -15,8 +15,7 @@ export const tests = {
     const view = await page.getByTestId('viewport').boundingBox();
     assert.ok(view.width > 800 && view.height > 550, 'مساحة عمل واسعة');
     // اختيار الواجهة يدويًا من الإعدادات
-    await page.getByTestId('menu').click();
-    await page.getByTestId('m-settings').click();
+    await page.evaluate(() => void __app.openSettings());
     await page.getByTestId('set-ui').selectOption('mobile');
     await page.waitForTimeout(300);
     assert.equal(await page.evaluate(() => document.body.dataset.ui), 'mobile');
@@ -32,7 +31,7 @@ const layersCount = (page) => page.evaluate(() => __app.doc.layers.length);
 Object.assign(tests, {
   async 'اللابتوب: القائمة النصية والتاريخ وخريطة التنقل وشريط الحالة'({ page, assert, fixture, shot }) {
     await importVia(page, [await fixture('sky', 900, 600)]);
-    for (const m of ['file', 'edit', 'image', 'layer', 'select', 'adjust']) assert.ok(await page.getByTestId('mbar-' + m).isVisible(), 'قائمة ' + m);
+    for (const m of ['file', 'edit', 'image', 'layer', 'select', 'adjust', 'transform', 'fx', 'harmony', 'repair', 'text']) assert.ok(await page.getByTestId('mbar-' + m).isVisible(), 'قائمة ' + m);
     const n0 = await layersCount(page);
     await page.getByTestId('mbar-layer').click();
     await page.getByTestId('menu-layer').waitFor();
@@ -86,8 +85,10 @@ Object.assign(tests, {
     // الزر الأيمن على اللوحة فوق طبقة
     const v = await page.getByTestId('viewport').boundingBox();
     await page.mouse.click(v.x + v.width / 2, v.y + v.height / 2, { button: 'right' });
-    assert.ok(await page.getByTestId('ctx-fit').isVisible());
-    await page.keyboard.press('Escape');
+    // القائمة السياقية نفسها (§8) مع الاختصارات
+    await page.getByTestId('ctxmenu').waitFor();
+    for (const id of ['ctx-all', 'ctx-copy', 'ctx-paste', 'ctx-del']) assert.ok(await page.getByTestId(id).isVisible(), id);
+    assert.equal((await page.getByTestId('ctx-copy').locator('kbd').textContent()).trim(), 'Ctrl+C');
     await page.mouse.click(v.x + 5, v.y + 5);
     // القيم الرقمية
     await page.getByTestId('num-w').fill('150');

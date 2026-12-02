@@ -2,8 +2,12 @@
 import { readFileSync } from 'node:fs';
 
 export async function importVia(page, paths) {
-  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByTestId('import').click()]);
+  // نموذج «كلمة»: الإضافة من داخل التبويب («إضافة» ← «جهاز») أو من «+» في صف الطبقات
+  const chooserP = page.waitForEvent('filechooser');
+  const run = page.evaluate(() => window.__app.actions.get('home.add').run());
+  const chooser = await chooserP;
   await chooser.setFiles(paths);
+  await run;
   await page.waitForFunction((n) => window.__app.imageLayers().length >= n, paths.length);
   await page.waitForTimeout(150);
 }
@@ -107,6 +111,7 @@ export const tests = {
   async 'تصدير PNG وJPG بدقة مختارة'({ page, assert, fixture, out }) {
     await importVia(page, [await fixture('sky', 900, 600), await fixture('subject', 300, 300)]);
     await page.getByTestId('export').click();
+    await page.getByTestId('export-format').selectOption('png');
     await page.getByTestId('export-scale').fill('50');
     let [dl] = await Promise.all([page.waitForEvent('download'), page.getByTestId('export-ok').click()]);
     const p1 = out + '/export.png';

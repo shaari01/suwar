@@ -1,7 +1,7 @@
 // المرحلة 6 (أ): طبقات التعديل غير الإتلافية، وCurves، وLevels، وLUT، وأقنعة طبقات التعديل
 import { adjusters } from '../core/render.js';
 import { registerSection, propSlider } from '../ui/props.js';
-import { h, iconBtn, modal, toast, selectBox, pickFiles, slider, toggle } from '../ui/dom.js';
+import { h, iconBtn, modal, toast, selectBox, pickFiles, slider, toggle, colorField } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { mk, ctx2d, cloneCanvas, filledMask } from '../core/canvas.js';
 import { createAdjustLayer, findLayer } from '../core/doc.js';
@@ -90,7 +90,7 @@ export function addAdjustLayer(app, kind) {
     doc.selectedId = l.id;
   });
   app.emit('select');
-  app.showTab?.('props');
+  if (app.ui === 'laptop') app.showTab?.('props');
   return l;
 }
 
@@ -302,25 +302,17 @@ function bwEditor(app, l) {
   const p = l.params;
   const wrap = h('div', {});
   const render = () => {
-    const tint = h('input', { type: 'color', value: p.tintColor, 'aria-label': 'لون الصبغة' });
-    tint.addEventListener('input', () => { p.tintColor = tint.value; app.changed(); });
+    const tint = colorField('لون الصبغة', p.tintColor, (v) => { p.tintColor = v; app.changed(); }, { onInput: (v) => { p.tintColor = v; app.changed({ save: false, structure: false }); } });
     wrap.replaceChildren(
       ...[['reds', 'الأحمر'], ['yellows', 'الأصفر'], ['greens', 'الأخضر'], ['cyans', 'السماوي'], ['blues', 'الأزرق'], ['magentas', 'الأرجواني']].map(([k, t]) => propSlider(app, p, k, { label: t, min: -200, max: 300, unit: '٪', testid: 'bw-' + k })),
       toggle('صبغة لونية (سيبيا وغيرها)', p.tintOn, (v) => { app.checkpoint('صبغة'); p.tintOn = v; app.changed(); render(); }, 'bw-tint'),
-      p.tintOn ? h('label', { class: 'field' }, h('span', {}, 'لون الصبغة'), tint) : null,
+      p.tintOn ? tint : null,
       p.tintOn ? propSlider(app, p, 'tintAmount', { label: 'قوة الصبغة', min: 0, max: 100, unit: '٪' }) : null);
   };
   render();
   return wrap;
 }
 
-const GM_PRESETS = [
-  ['ليلي دافئ', [['#14213d', 0], ['#fca311', 100]]],
-  ['أبيض وأسود', [['#000000', 0], ['#ffffff', 100]]],
-  ['سيبيا', [['#2b1a0e', 0], ['#a9744f', 55], ['#f3e3c3', 100]]],
-  ['غروب', [['#2d0b45', 0], ['#d1495b', 50], ['#f9c74f', 100]]],
-  ['بحري', [['#03045e', 0], ['#0096c7', 55], ['#caf0f8', 100]]]
-];
 function gradientMapEditor(app, l) {
   const p = l.params;
   const wrap = h('div', {});
@@ -336,7 +328,6 @@ function gradientMapEditor(app, l) {
         h('button', { type: 'button', class: 'mini', 'aria-label': 'حذف', disabled: p.stops.length <= 2, onclick: () => { app.edit('خريطة تدرج', () => p.stops.splice(i, 1)); render(); } }, icon('trash', 16))));
     });
     wrap.replaceChildren(prev,
-      h('div', { class: 'chips' }, GM_PRESETS.map(([n, st]) => h('button', { type: 'button', class: 'chip', 'data-testid': 'gm-preset', onclick: () => { app.edit('خريطة تدرج', () => (p.stops = st.map(([c, q]) => ({ c, p: q })))); render(); } }, n))),
       stops,
       h('div', { class: 'row' },
         h('button', { type: 'button', class: 'btn small', 'data-testid': 'gm-add', onclick: () => { app.edit('خريطة تدرج', () => p.stops.push({ c: '#808080', p: 50 })); render(); } }, '+ لون'),
@@ -346,7 +337,7 @@ function gradientMapEditor(app, l) {
   return wrap;
 }
 
-const EDITORS = {
+export const EDITORS = {
   basic: basicEditor, curves: curvesEditor, levels: levelsEditor, colorBalance: balanceEditor, hsl: hslEditor, lut: lutEditor,
   brightness: sliders([['brightness', 'السطوع', -100, 100, '', 'adj-brightness'], ['contrast', 'التباين', -100, 100, '', 'adj-contrast']]),
   exposure: sliders([['exposure', 'التعريض', -100, 100, '', 'adj-exposure']]),

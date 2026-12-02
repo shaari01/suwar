@@ -1,5 +1,5 @@
 // لوحة الخصائص. كل مرحلة تضيف أقسامها عبر registerSection
-import { h, slider, selectBox, iconBtn, toggle } from './dom.js';
+import { h, slider, selectBox, iconBtn, toggle, colorField } from './dom.js';
 import { BLEND_MODES } from '../core/doc.js';
 import { fitLayerToDoc } from '../core/ops.js';
 
@@ -110,14 +110,14 @@ function basicSection(app, l) {
 
 function docSection(app) {
   const d = app.doc;
-  const color = h('input', { type: 'color', value: d.background || '#ffffff', 'aria-label': 'لون الخلفية' });
-  color.addEventListener('change', () => app.edit('لون الخلفية', () => (d.background = color.value)));
+  let last = d.background || '#ffffff';
+  const color = colorField('لون الخلفية', last, (v) => { last = v; app.edit('لون الخلفية', () => (d.background = v)); }, { testid: 'doc-bg' });
   const body = h(
     'div',
     {},
     h('p', { class: 'hint' }, `مقاس اللوحة: ${d.width} × ${d.height} بكسل`),
-    h('label', { class: 'field' }, h('span', {}, 'لون الخلفية'), color),
-    toggle('خلفية شفافة', !d.background, (v) => app.edit('الخلفية', () => (d.background = v ? null : color.value))),
+    color,
+    toggle('خلفية شفافة', !d.background, (v) => app.edit('الخلفية', () => (d.background = v ? null : last))),
     h('p', { class: 'hint' }, 'اختر طبقة من لوحة الطبقات لعرض خصائصها.')
   );
   return section('اللوحة', body, { id: 'doc' });

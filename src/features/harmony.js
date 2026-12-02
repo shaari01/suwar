@@ -489,7 +489,7 @@ function harmonyBody(app, l) {
   return body;
 }
 
-function shadowBody(app, l) {
+export function shadowBody(app, l) {
   const p = l.params;
   const ps = (k, label, min, max, unit = '', testid) => propSlider(app, p, k, { label, min, max, unit, testid });
   const color = h('input', { type: 'color', value: p.color || '#000000' });

@@ -5,19 +5,15 @@ export const touch = true;
 export const mobile = true;
 
 export const tests = {
-  async 'الجوال: قائمة المؤثرات وورقة سفلية لكل مؤثر وشارة fx في شريط الطبقات'({ page, assert, fixture, shot }) {
+  async 'الجوال: كل مؤثر صفحة عزل بأوامره وشارة fx في شريط الطبقات'({ page, assert, fixture, shot }) {
     await importVia(page, [await fixture('sky', 600, 900), await fixture('subject', 300, 300)]);
-    await page.getByTestId('ls-more').first().tap();
-    await page.getByTestId('lm-fx').tap();
-    await page.getByTestId('ls-list').waitFor();
-    await shot('fx-list');
-    await page.getByTestId('ls-item-stroke').tap();
-    await page.getByTestId('ls-sheet').waitFor();
-    assert.ok(await page.getByTestId('ls-stroke-size').isVisible(), 'منزلق الحجم');
-    await shot('fx-sheet');
-    await page.getByTestId('ls-sheet-done').tap();
-    assert.ok(await page.getByTestId('ls-on-stroke').isChecked(), 'الحدود مفعّلة');
-    await page.getByTestId('ls-ok').tap();
+    // نموذج «كلمة»: تبويب «مؤثرات» ← «حدود» يفتح صفحة العزل بأوامر المؤثر
+    await page.getByTestId('mtab-fx').tap();
+    await page.getByTestId('ti-stroke').tap();
+    await page.waitForSelector('body.iso .isodock .cmdrow');
+    await shot('fx-iso');
+    assert.ok(await page.evaluate(() => __app.selected.style.effects.stroke.on), 'الحدود مفعّلة');
+    await page.getByTestId('iso-ok').tap();
     await page.waitForTimeout(300);
     assert.ok(await page.getByTestId('ls-fx').first().isVisible(), 'شارة fx في الشريط');
   }

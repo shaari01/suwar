@@ -71,35 +71,41 @@ async function fixture(page, kind, w = 800, h = 600) {
   return p;
 }
 
-// الإصدار 2: الأدوات داخل التبويبات الرئيسية، فالضغط على tool-x يفتح تبويبها أولًا
-const TOOL_TAB = { move: 'edit', hand: 'edit', warp: 'edit', crop: 'edit', cut: 'select', retouch: 'repair', generate: 'repair', harmony: 'harmony', adjmask: 'adjust', text: 'text' };
-function wrapTools(page) {
+// اختبارات المحركات القديمة (قبل نموذج «كلمة») تضغط أزرارًا لم تعد في الواجهة: نحوّلها إلى أوامر البرنامج
+// نفسها، ونُظهر لوحة خيارات الأداة القديمة (ما زالت في الكود) حتى تبقى المحركات مغطاة. واجهة الجوال الجديدة
+// يختبرها 14-kalima-model وحده.
+const LEGACY = {
+  menu: () => {},
+  'm-new': () => __app.actions.get('home.new').run(),
+  'm-assets': () => __app.actions.get('home.assets').run(),
+  'm-gen': () => __app.catalog.repair.find((i) => i.id === 'gen').cmds[0].run(__app),
+  import: () => __app.actions.get('home.add').run(),
+  export: () => __app.saveAs()
+};
+function wrapTools(page, legacy) {
   const orig = page.getByTestId.bind(page);
+  const proxy = (loc, act) => new Proxy(loc, {
+    get(t, k) {
+      if (k === 'click' || k === 'tap') return act;
+      const v = t[k];
+      return typeof v === 'function' ? v.bind(t) : v;
+    }
+  });
   page.getByTestId = (id) => {
     const loc = orig(id);
     const st = /^tab-(\w+)$/.exec(id);
     if (st) {
       // اللابتوب: اللوحات مرصوفة ومفتوحة، فالتبويب الجانبي يعني «افتح قسمه إن كان مطويًا»
-      return new Proxy(loc, {
-        get(t, k) {
-          if (k === 'click' || k === 'tap') return async (...a) => {
-            if ((await page.evaluate(() => document.body.dataset.ui)) === 'laptop') return page.evaluate((p) => __app.showDock(p), st[1]);
-            return t[k](...a);
-          };
-          const v = t[k];
-          return typeof v === 'function' ? v.bind(t) : v;
-        }
+      return proxy(loc, async (...a) => {
+        if ((await page.evaluate(() => document.body.dataset.ui)) === 'laptop') return page.evaluate((p) => __app.showDock(p), st[1]);
+        return page.evaluate((p) => __app.showSideTab(p), st[1]);
       });
     }
+    if (!legacy) return loc;
+    if (LEGACY[id]) return proxy(loc, async () => { await page.evaluate(`void (${LEGACY[id]})()`).catch(() => {}); await page.waitForTimeout(150); });
     const m = /^tool-(\w+)$/.exec(id);
-    if (!m || !TOOL_TAB[m[1]]) return loc;
-    return new Proxy(loc, {
-      get(t, k) {
-        if (k === 'click' || k === 'tap') return async (...a) => { await orig('mtab-' + TOOL_TAB[m[1]]).click(); return t[k](...a); };
-        const v = t[k];
-        return typeof v === 'function' ? v.bind(t) : v;
-      }
-    });
+    if (m) return proxy(loc, async () => { await page.evaluate((n) => { __app.setTool(n); __app.emit('tool-options'); }, m[1]); await page.waitForTimeout(100); });
+    return loc;
   };
 }
 
@@ -117,11 +123,13 @@ for (const f of files) {
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-    wrapTools(page);
+    const legacy = mod.legacyUi !== false;
+    wrapTools(page, legacy);
     const t0 = Date.now();
     try {
       await page.goto(base + (mod.withHome ? '' : '?nohome'));
       await page.waitForFunction(() => document.body.classList.contains('ready'), null, { timeout: 20000 });
+      if (legacy) await page.addStyleTag({ content: '.toolopts { display: flex !important; } body[data-ui=mobile] .toolopts { flex-wrap: wrap; }' });
       await fn({ page, ctx, base, assert, fixture: (k, w, h) => fixture(page, k, w, h), shot: (n) => page.screenshot({ path: join(out, `${f.replace('.mjs', '')}-${n}.png`) }), out });
       const bad = errors.filter((e) => !/favicon|Failed to load resource/.test(e));
       if (bad.length) throw new Error('أخطاء في الصفحة: ' + bad.join(' | '));

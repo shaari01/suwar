@@ -17,13 +17,17 @@ async function setup(page, fixture) {
   await page.getByTestId('mtab-fx').click();
 }
 
+async function openFx(page, id) {
+  await page.evaluate((id) => void __app.openBlending(__app.selected, id), id);
+  await page.getByTestId('layer-style').waitFor();
+}
+
 export const tests = {
   async 'اللابتوب: نافذة Layer Style كاملة بالأرقام: حدود وظل وتعبئة لونية، والإلغاء يعيد كل شيء'({ page, assert, fixture, shot }) {
     await setup(page, fixture);
     const sky = await px(page, 290, 300);
-    // الحدود من زر التبويب
-    await page.getByTestId('ti-stroke').click();
-    await page.getByTestId('layer-style').waitFor();
+    // الحدود: نافذة خيارات المزج الكاملة (قائمة الطبقة في اللابتوب)
+    await openFx(page, 'stroke');
     await page.getByTestId('ls-stroke-size-n').fill('10');
     await page.getByTestId('ls-stroke-size-n').dispatchEvent('change');
     await page.waitForTimeout(250);
@@ -46,7 +50,7 @@ export const tests = {
     assert.deepEqual((await px(page, 290, 300)).slice(0, 3), sky.slice(0, 3), 'الإلغاء أزال الحدود');
     assert.equal(await page.evaluate(() => !!__app.layerStyle.hasStyle(__app.selected)), false);
     // مرة أخرى مع اعتماد
-    await page.getByTestId('ti-stroke').click();
+    await openFx(page, 'stroke');
     await page.getByTestId('ls-stroke-size-n').fill('10');
     await page.getByTestId('ls-stroke-size-n').dispatchEvent('change');
     await page.getByTestId('ls-on-dropShadow').check();
@@ -70,7 +74,7 @@ export const tests = {
 
   async 'شفافية التعبئة والمزج حسب السطوع، والبروز والتوهج والتدرج والنقش تعمل'({ page, assert, fixture }) {
     await setup(page, fixture);
-    await page.getByTestId('ti-blending').click();
+    await openFx(page, 'general');
     await page.getByTestId('ls-on-stroke').check();
     await page.getByTestId('ls-item-general').click();
     await page.getByTestId('ls-general-fill-n').fill('0');
@@ -108,24 +112,25 @@ export const tests = {
     await page.getByTestId('ls-ok').click();
   },
 
-  async 'نسخ المؤثرات ولصقها ومسحها، وأنماطي'({ page, assert, fixture }) {
+  async 'نسخ المؤثرات ولصقها ومسحها'({ page, assert, fixture }) {
     await setup(page, fixture);
-    await page.getByTestId('ti-stroke').click();
-    await page.getByTestId('ls-save').click();
-    await page.getByTestId('prompt-input').fill('حدود سوداء');
-    await page.getByTestId('prompt-ok').click();
+    await openFx(page, 'stroke');
     await page.getByTestId('ls-ok').click();
-    await page.getByTestId('ti-fxcopy').click();
+    // أوامر «نمط» في تبويب المؤثرات: نسخ ولصق ومسح
+    await page.getByTestId('ti-fxstyle').click();
+    await page.getByTestId('mc-0').click();
     // الطبقة السفلية
     await page.getByTestId('layer-row').nth(1).click();
-    await page.getByTestId('ti-fxpaste').click();
+    await page.getByTestId('ti-fxstyle').click();
+    await page.getByTestId('mc-1').click();
     assert.ok(await page.evaluate(() => __app.selected.style.effects.stroke.on), 'لُصقت');
-    await page.getByTestId('ti-fxclear').click();
+    await page.getByTestId('ti-fxstyle').click();
+    await page.getByTestId('mc-2').click();
     assert.equal(await page.evaluate(() => !!__app.layerStyle.hasStyle(__app.selected)), false, 'مُسحت');
-    await page.getByTestId('ti-fxstyles').click();
-    await page.getByTestId('style-pick').first().click();
+    await page.getByTestId('ti-fxstyle').click();
+    await page.getByTestId('mc-1').click();
     await page.waitForTimeout(150);
-    assert.ok(await page.evaluate(() => __app.selected.style.effects.stroke.on), 'طُبّق النمط المحفوظ');
+    assert.ok(await page.evaluate(() => __app.selected.style.effects.stroke.on), 'لُصقت من جديد');
     // المؤثرات تبقى بعد إعادة التحميل وتُصدَّر إلى PSD
     await page.evaluate(() => __app.saveNow());
     await page.reload();

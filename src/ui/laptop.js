@@ -5,49 +5,33 @@ import { h, toast, modal } from './dom.js';
 import { icon } from './icons.js';
 import { getSetting, setSetting, loadProject, listProjects } from '../core/store.js';
 import { registerSection } from './props.js';
+import { newDocDialog } from './io.js';
 import { duplicateLayer, deleteLayer, mergeDown, rasterizeLayer, newBlankLayer, flattenImage, moveLayer } from '../core/ops.js';
-import { importDialog, exportDialog, projectsDialog, saveProjectFile, newDocDialog } from './io.js';
 
 // ---------------------------------------------------------------- الأوامر والاختصارات
 /** يبني سجل الأوامر: كل أداة في التبويبات + أوامر عامة. المفتاح الافتراضي مثل Photoshop قدر الإمكان */
 export function buildCommands(app) {
   const cmds = new Map();
   const add = (id, label, run, key = '', group = 'عام') => cmds.set(id, { id, label, run, key, group });
+  // نموذج «كلمة»: الأوامر العامة (البيت والتحرير والطبقة) ثم كل أداة في التبويبات بمعرّف «تبويب.أداة»
+  for (const a of app.actions?.values?.() || []) add(a.id, a.label, a.run, a.key || '', a.group || 'عام');
   for (const t of app.tabs || []) {
-    for (const it of t.items) add(t.id + '.' + it.id, it.label, () => app.runItem(t.id, it.id), it.key || '', t.label);
+    for (const it of t.items) add(t.id + '.' + it.id, it.name || it.label, () => app.runItem(t.id, it.id), it.key || '', t.label);
   }
   // مفاتيح أدوات Photoshop المعتادة
   const setKey = (id, key) => cmds.has(id) && (cmds.get(id).key = key);
-  setKey('edit.move', 'V');
-  setKey('edit.hand', 'H');
-  setKey('select.rect', 'M');
+  setKey('select.shape', 'M');
   setKey('select.lasso', 'L');
   setKey('select.click', 'W');
   setKey('select.brush', 'B');
   setKey('repair.spot', 'J');
   setKey('repair.clone', 'S');
-  setKey('text.addtext', 'T');
-  setKey('edit.persp', 'Ctrl+T');
-  setKey('edit.dup', 'Ctrl+J');
+  setKey('text.write', 'T');
+  setKey('transform.free', 'Ctrl+T');
+  setKey('transform.crop', 'C');
   setKey('adjust.levels', 'Ctrl+L');
   setKey('adjust.curves', 'Ctrl+M');
   setKey('adjust.hsl', 'Ctrl+U');
-  setKey('edit.crop', 'C');
-  setKey('edit.merge', 'Ctrl+E');
-  setKey('edit.group', 'Ctrl+G');
-  setKey('edit.copy', 'Ctrl+C');
-  setKey('edit.paste', 'Ctrl+V');
-  setKey('edit.del', 'Delete');
-  setKey('edit.front', 'Ctrl+]');
-  setKey('edit.back', 'Ctrl+[');
-  setKey('edit.fit', 'Ctrl+0');
-  setKey('edit.undo', 'Ctrl+Z');
-  setKey('edit.redo', 'Ctrl+Y');
-  setKey('home.save', 'Ctrl+S');
-  setKey('home.saveas', 'Ctrl+Shift+S');
-  setKey('home.import', 'Ctrl+O');
-  setKey('home.export', 'Ctrl+Shift+E');
-  setKey('home.new', 'Ctrl+N');
   add('view.zoom100', 'التكبير 100٪', () => app.viewport.setZoom(1), 'Ctrl+1', 'عرض');
   add('view.zoomin', 'تكبير', () => app.viewport.setZoom(app.viewport.zoom * 1.25), 'Ctrl+=', 'عرض');
   add('view.zoomout', 'تصغير', () => app.viewport.setZoom(app.viewport.zoom / 1.25), 'Ctrl+-', 'عرض');
@@ -192,12 +176,17 @@ function buildMenus(app) {
   const tab = (tid) => (app.tabs.find((t) => t.id === tid)?.items || []).map((it) => c(tid + '.' + it.id));
   const L = (label, run, key = '', id) => ({ label, run, key, id });
   return [
-    { id: 'file', label: 'ملف', items: [c('home.new'), c('home.import'), L('مشاريعي…', () => projectsDialog(app), '', 'projects'), null, c('home.save'), c('home.saveas'), null, c('home.export'), c('home.export-prog'), c('home.import-prog'), null, L('الشاشة الأم', () => app.showHome(), '', 'home'), L('إغلاق المشروع', () => app.closeProjectTab?.(app.doc.id), '', 'close')] },
-    { id: 'edit', label: 'تحرير', items: [c('edit.undo'), c('edit.redo'), null, c('edit.copy'), c('edit.paste'), c('edit.dup'), c('edit.del'), null, c('edit.persp'), c('edit.puppet'), null, c('home.assets'), c('app.keys'), c('app.settings'), c('app.guide')] },
-    { id: 'image', label: 'صورة', items: [c('edit.canvas'), c('edit.crop'), c('edit.fliph'), c('edit.flipv'), c('edit.flatten'), null, c('edit.fit'), c('view.zoom100'), c('view.zoomin'), c('view.zoomout'), null, ...tab('harmony'), null, ...tab('repair')] },
-    { id: 'layer', label: 'طبقة', items: [c('layer.new'), c('edit.dup'), c('edit.del'), null, c('layer.blend'), null, c('edit.merge'), c('edit.group'), c('edit.front'), c('edit.back'), c('edit.align'), null, L('تسطيح الطبقة', () => rasterizeLayer(app), '', 'rasterize'), L('عزل الطبقة', () => app.setIsolate?.(!app.isolate), '', 'isolate'), null, ...tab('text')] },
+    { id: 'file', label: 'ملف', items: [c('home.new'), c('home.open'), null, c('home.save'), c('home.saveas'), null, c('home.add'), c('home.fromapps'), c('home.assets'), null, L('الشاشة الأم', () => app.showHome(), '', 'home'), L('إغلاق المشروع', () => app.closeProjectTab?.(app.doc.id), '', 'close')] },
+    { id: 'edit', label: 'تحرير', items: [c('edit.undo'), c('edit.redo'), null, c('edit.copy'), c('edit.paste'), c('edit.dup'), c('edit.del'), null, c('app.keys'), c('app.settings'), c('app.guide')] },
+    { id: 'image', label: 'صورة', items: [...tab('images'), null, c('edit.canvas'), c('edit.flatten'), null, c('edit.fit'), c('view.zoom100'), c('view.zoomin'), c('view.zoomout'), c('edit.preview')] },
+    { id: 'layer', label: 'طبقة', items: [c('layer.new'), c('edit.dup'), c('edit.del'), null, c('layer.blend'), null, c('edit.merge'), c('edit.group'), c('edit.rasterize'), null, c('edit.front'), c('edit.back'), c('edit.top'), c('edit.bottom')] },
     { id: 'select', label: 'تحديد', items: tab('select') },
-    { id: 'adjust', label: 'ضبط', items: tab('adjust') }
+    { id: 'adjust', label: 'ضبط', items: tab('adjust') },
+    { id: 'transform', label: 'تحويل', items: tab('transform') },
+    { id: 'fx', label: 'مؤثرات', items: tab('fx') },
+    { id: 'harmony', label: 'انسجام', items: tab('harmony') },
+    { id: 'repair', label: 'إصلاح', items: tab('repair') },
+    { id: 'text', label: 'نص', items: tab('text') }
   ];
 }
 
@@ -296,19 +285,13 @@ function installContextMenus(app, side) {
     app.select(row.dataset.id);
     contextMenu(app, e.clientX, e.clientY, layerItems(app));
   });
+  // الزر الأيمن على الشاشة: القائمة السياقية نفسها (§8) مع اختصاراتها
   app.viewport.canvas.addEventListener('contextmenu', (e) => {
     if (app.ui !== 'laptop') return;
+    e.preventDefault();
     const r = app.viewport.canvas.getBoundingClientRect();
     const p = app.viewport.toDoc(e.clientX - r.left, e.clientY - r.top);
-    const hit = app.tools.move?.hitTest?.(p.x, p.y);
-    if (hit) app.select(hit.id);
-    const k = (id) => app.commands().get(id)?.cur || '';
-    const base = [
-      { id: 'paste', label: 'لصق', key: k('edit.paste'), run: () => app.runItem('edit', 'paste') },
-      { id: 'fit', label: 'ملاءمة الشاشة', key: k('edit.fit'), run: () => app.viewport.fit() },
-      { id: 'zoom100', label: 'التكبير 100٪', key: k('view.zoom100'), run: () => app.viewport.setZoom(1) }
-    ];
-    contextMenu(app, e.clientX, e.clientY, hit ? [...layerItems(app), null, ...base] : base);
+    app.emit('longpress', { x: p.x, y: p.y, clientX: e.clientX, clientY: e.clientY, pointerType: 'mouse', rclick: true });
   });
 }
 

@@ -11,7 +11,13 @@ import {
   PersonStanding, SunMedium, Eraser as EraserIcon, LayoutGrid, MoreVertical, Smartphone, Monitor,
   Type, Minus, Sticker, FileType, Package, House, Wrench, ArrowDownToLine, Clipboard, FlipVertical2, BringToFront,
   SendToBack, AlignCenter, Scaling, ChartColumn, Sunrise, History, Map as MapIcon, Keyboard, BookOpen, PanelRight,
-  SquareDashed, Expand, PenLine, PictureInPicture2
+  SquareDashed, Expand, PenLine, PictureInPicture2,
+  MousePointer2, Play, Images, SunMoon, Move3d, WandSparkles, CopyPlus, Replace, SquareStack, Feather, VenetianMask,
+  SunDim, Scale, Thermometer, CloudFog, Rainbow, SwatchBook, Grid2x2, Proportions, AlignCenterHorizontal, Layers3,
+  CircleDot, Spotlight, Lightbulb, Gem, Ribbon, PaintBucket, Pipette, Haze, Pill, Ban, Puzzle, Wand, CaseSensitive,
+  ALargeSmall, Baseline, TypeOutline, TextAlignCenter, Bold, FileInput, LogOut, SaveAll, TextCursorInput, Crosshair,
+  AlignStartVertical, AlignEndVertical, AlignStartHorizontal, AlignEndHorizontal, AlignCenterVertical, ArrowUpToLine,
+  Minimize, Sunset, Glasses, ClipboardPaste, Flame, Gauge, CopySlash, ScanFace, Highlighter, Shrink, Frame, Ratio
 } from 'lucide';
 
 const MAP = {
@@ -32,7 +38,18 @@ const MAP = {
   home: House, wrench: Wrench, download: ArrowDownToLine, clipboard: Clipboard, flipV: FlipVertical2, bringFront: BringToFront,
   sendBack: SendToBack, align: AlignCenter, scaling: Scaling, sunHalf: Contrast, levels: ChartColumn, fx: Star, sunDir: Sunrise,
   bandage: Bandage, history: History, navigator: MapIcon, keyboard: Keyboard, guide: BookOpen, panel: PanelRight, pen: PenLine, float: PictureInPicture2,
-  marquee: SquareDashed, fullscreen: Expand
+  marquee: SquareDashed, fullscreen: Expand,
+  pointer: MousePointer2, play: Play, images: Images, sunMoon: SunMoon, move3d: Move3d, wandSparkles: WandSparkles,
+  copyPlus: CopyPlus, replace: Replace, squareStack: SquareStack, feather: Feather, mask: VenetianMask, sunDim: SunDim,
+  scale: Scale, thermometer: Thermometer, cloudFog: CloudFog, rainbow: Rainbow, swatchBook: SwatchBook, grid2: Grid2x2,
+  proportions: Proportions, alignH: AlignCenterHorizontal, layers3: Layers3, circleDot: CircleDot, spotlight: Spotlight,
+  lightbulb: Lightbulb, gem: Gem, ribbon: Ribbon, bucket: PaintBucket, pipette: Pipette, haze: Haze, pill: Pill, ban: Ban,
+  puzzle: Puzzle, magic: Wand, caseSensitive: CaseSensitive, textSize: ALargeSmall, baseline: Baseline, typeOutline: TypeOutline,
+  textAlign: TextAlignCenter, bold: Bold, fileInput: FileInput, logOut: LogOut, saveAll: SaveAll, textCursor: TextCursorInput,
+  crosshair: Crosshair, alR: AlignEndVertical, alL: AlignStartVertical, alT: AlignStartHorizontal, alB: AlignEndHorizontal,
+  alCV: AlignCenterVertical, alCH: AlignCenterHorizontal, toTop: ArrowUpToLine, toBottom: ArrowDownToLine, minimize: Minimize,
+  sunset: Sunset, glasses: Glasses, paste: ClipboardPaste, flame: Flame, gauge: Gauge, copySlash: CopySlash, scanFace: ScanFace,
+  highlighter: Highlighter, shrink: Shrink, frame: Frame, ratio: Ratio, imagePlus: ImagePlus
 };
 
 export function icon(name, size = 26) {

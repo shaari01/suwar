@@ -2,13 +2,12 @@
 // الجوال: قائمة مؤثرات، وكل مؤثر يفتح إعداداته في ورقة سفلية.
 // التابلت: لوحة جانبية بقائمة المؤثرات وعلامات تفعيل.
 // اللابتوب: نافذة Layer Style كاملة، القائمة في جانب والإعدادات بالأرقام في الجانب الآخر.
-import { h, toast, modal, slider, selectBox, toggle, promptDialog, pickFiles, confirmDialog } from '../ui/dom.js';
+import { h, toast, modal, slider, selectBox, toggle, pickFiles, colorField } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { styleRenderer } from '../core/render.js';
 import { blendToComposite, BLEND_MODES } from '../core/doc.js';
 import { mk, ctx2d, blobToCanvas } from '../core/canvas.js';
 import { rasterId, deepCloneKeepRasters, uid } from '../core/util.js';
-import { getSetting, setSetting } from '../core/store.js';
 import { EFFECTS, PATTERNS, defaultEffect, defaultStyle, hasStyle, hasEffects, renderStyle, blendIfMask } from './layerstyle-engine.js';
 
 export { hasStyle, hasEffects };
@@ -59,7 +58,7 @@ styleRenderer.draw = (r, g, l, lc, backdrop, scale) => {
 // ---------------------------------------------------------------- الحقول
 const BLENDS = BLEND_MODES;
 const ANG = { min: -180, max: 180, unit: '°' };
-const FIELDS = {
+export const FIELDS = {
   general: [
     ['blend', 'select', 'نمط الدمج', { options: BLENDS, layer: true }],
     ['opacity', 'range', 'الشفافية', { min: 0, max: 100, unit: '٪', layer: true }],
@@ -81,8 +80,8 @@ const FIELDS = {
   stroke: [['size', 'range', 'الحجم', { min: 1, max: 250, unit: 'px' }], ['position', 'select', 'الموضع', { options: [['outside', 'خارج'], ['inside', 'داخل'], ['center', 'منتصف']] }], ['blend', 'select', 'نمط الدمج', { options: BLENDS }], ['opacity', 'range', 'الشفافية', { min: 0, max: 100, unit: '٪' }], ['fill', 'select', 'التعبئة', { options: [['color', 'لون'], ['gradient', 'تدرج']] }], ['color', 'color', 'اللون', { when: (e) => e.fill !== 'gradient' }], ['angle', 'range', 'زاوية التدرج', { ...ANG, when: (e) => e.fill === 'gradient' }], ['stops', 'stops', 'ألوان التدرج', { when: (e) => e.fill === 'gradient' }]]
 };
 
-const getP = (o, path) => path.split('.').reduce((a, k) => a?.[k], o);
-const setP = (o, path, v) => {
+export const getP = (o, path) => path.split('.').reduce((a, k) => a?.[k], o);
+export const setP = (o, path, v) => {
   const ks = path.split('.');
   let a = o;
   for (const k of ks.slice(0, -1)) a = a[k] ??= {};
@@ -107,7 +106,7 @@ function rangeField(app, label, value, o, onInput, testid) {
   return h('label', { class: 'ls-row' }, h('span', { class: 'ls-lbl' }, label), rng, num, h('span', { class: 'ls-u' }, o.unit || ''));
 }
 
-function stopsField(e, key, onChange) {
+export function stopsField(e, key, onChange) {
   const box = h('div', { class: 'ls-stops' });
   const render = () => {
     box.replaceChildren();
@@ -126,7 +125,7 @@ function stopsField(e, key, onChange) {
   return box;
 }
 
-function patternField(e, onChange) {
+export function patternField(e, onChange) {
   const sel = selectBox(PATTERNS, e.pattern, async (v) => {
     if (v === 'image') {
       const [f] = await pickFiles({ accept: 'image/*', multiple: false });
@@ -160,21 +159,18 @@ function effectForm(app, l, id, onChange) {
       if (type === 'range') body.append(rangeField(app, label, v, o, set, tid));
       else if (type === 'select') body.append(selectBox(o.options, v, (nv) => { set(nv); if (FIELDS[id].some((f) => f[3]?.when)) render(); }, { label, testid: tid }));
       else if (type === 'color') {
-        const c = h('input', { type: 'color', value: v, 'data-testid': tid, 'aria-label': label });
-        c.addEventListener('input', () => set(c.value));
-        body.append(h('label', { class: 'field' }, h('span', {}, label), c));
+        body.append(colorField(label, v, set, { onInput: set, testid: tid }));
       } else if (type === 'toggle') body.append(toggle(label, !!v, set, tid));
       else if (type === 'stops') body.append(h('div', { class: 'field' }, h('span', {}, label), stopsField(e, key, onChange)));
       else if (type === 'pattern') body.append(patternField(e, onChange));
     }
-    if (id === 'general') body.append(h('p', { class: 'hint' }, 'شفافية التعبئة تخفي بكسلات الطبقة وتُبقي مؤثراتها. والمزج حسب السطوع يُخفي أجزاء الطبقة حسب سطوعها أو سطوع ما تحتها.'));
-  };
+      };
   render();
   return body;
 }
 
 // ---------------------------------------------------------------- النافذة
-function ensure(l, id) {
+export function ensure(l, id) {
   l.style ??= defaultStyle();
   l.style.effects ??= {};
   if (id && id !== 'general' && !l.style.effects[id]) l.style.effects[id] = defaultEffect(id);
@@ -245,9 +241,7 @@ function toolsRow(app, l, refresh, changed) {
   return h('div', { class: 'ls-tools' },
     h('button', { type: 'button', class: 'btn small', 'data-testid': 'ls-copy', onclick: () => copyStyle(app, l) }, 'نسخ المؤثرات'),
     h('button', { type: 'button', class: 'btn small', 'data-testid': 'ls-paste', onclick: () => { if (pasteInto(l)) { refresh(); changed(); } } }, 'لصق'),
-    h('button', { type: 'button', class: 'btn small', 'data-testid': 'ls-clear', onclick: () => { l.style = defaultStyle(); refresh(); changed(); } }, 'مسح'),
-    h('button', { type: 'button', class: 'btn small', 'data-testid': 'ls-save', onclick: () => saveStyle(l) }, 'حفظ نمطي'),
-    h('button', { type: 'button', class: 'btn small', 'data-testid': 'ls-styles', onclick: async () => { if (await stylesPicker(l)) { refresh(); changed(); } } }, 'أنماطي'));
+    h('button', { type: 'button', class: 'btn small', 'data-testid': 'ls-clear', onclick: () => { l.style = defaultStyle(); refresh(); changed(); } }, 'مسح'));
 }
 
 async function deskEditor(app, l, focus, changed) {
@@ -313,68 +307,71 @@ export function clearStyle(app, l = app.selected) {
   app.emit('layers');
 }
 
-const toUrl = (c) => (c && c.toDataURL ? c.toDataURL('image/png') : null);
-async function fromUrl(u) {
-  if (!u) return null;
-  const blob = await (await fetch(u)).blob();
-  return (await blobToCanvas(blob)).canvas;
-}
-async function saveStyle(l) {
-  const name = await promptDialog('اسم النمط', 'نمطي ' + new Date().toLocaleDateString('ar'));
-  if (!name) return;
-  const st = deepCloneKeepRasters(l.style);
-  if (st.effects.patternOverlay?.image) st.effects.patternOverlay.image = toUrl(st.effects.patternOverlay.image);
-  const list = (await getSetting('savedStyles', [])) || [];
-  list.push({ id: uid('st'), name, style: st });
-  await setSetting('savedStyles', list);
-  toast('حُفظ النمط «' + name + '»');
-}
-async function loadSaved(s) {
-  const st = JSON.parse(JSON.stringify(s.style));
-  if (typeof st.effects?.patternOverlay?.image === 'string') st.effects.patternOverlay.image = await fromUrl(st.effects.patternOverlay.image);
-  return st;
-}
-async function stylesPicker(l) {
-  const list = (await getSetting('savedStyles', [])) || [];
-  if (!list.length) {
-    toast('لا أنماط محفوظة بعد. اضبط المؤثرات ثم «حفظ نمطي».', { ms: 4000 });
-    return false;
-  }
-  const box = h('div', { class: 'menu-list', 'data-testid': 'styles-list' });
-  const body = h('div', {}, box);
-  let picked = null;
-  const render = () => {
-    box.replaceChildren();
-    for (const s of list) {
-      box.append(h('div', { class: 'ls-saved' },
-        h('button', { type: 'button', class: 'menu-item', 'data-testid': 'style-pick', onclick: () => { picked = s; body.closeModal(null); } }, icon('fx', 18), h('span', {}, s.name)),
-        h('button', { type: 'button', class: 'mini danger', 'aria-label': 'حذف النمط', 'data-testid': 'style-del', onclick: async () => {
-          if (!(await confirmDialog(`حذف النمط «${s.name}»؟`, { ok: 'حذف', danger: true }))) return;
-          list.splice(list.indexOf(s), 1);
-          await setSetting('savedStyles', list);
-          render();
-        } }, icon('trash', 16))));
-    }
-  };
-  render();
-  await modal('أنماطي', body, [], { testid: 'styles' });
-  if (!picked) return false;
-  l.style = await loadSaved(picked);
-  return true;
-}
-export async function applySavedStyleDialog(app) {
-  const l = app.selected;
-  if (!l) return toast('اختر طبقة أولًا', { kind: 'warn' });
-  const tmp = { style: null };
-  if (!(await stylesPicker(tmp))) return;
-  app.edit('تطبيق نمط', () => (l.style = tmp.style));
+// ---------------------------------------------------------------- أوامر صفحة العزل (نموذج «كلمة»)
+// كل حقل في المؤثر يصير أمرًا بأيقونة وكلمة واحدة: المنزلق منزلق رفيع، واللون المنزلقات الثلاثة،
+// والاختيار قائمة صغيرة، والتدرج والنقش يفتحان في ورقة سفلية.
+const ONE = {
+  blend: ['blend', 'دمج'], opacity: ['droplet', 'شفافية'], fill: ['bucket', 'تعبئة'], color: ['pipette', 'لون'], angle: ['sunDir', 'زاوية'],
+  distance: ['move', 'مسافة'], spread: ['fullscreen', 'انتشار'], size: ['circle', 'حجم'], choke: ['shrink', 'انقباض'], source: ['crosshair', 'مصدر'],
+  style: ['gem', 'نوع'], depth: ['arrowDown', 'عمق'], direction: ['arrowUp', 'اتجاه'], soften: ['feather', 'نعومة'], altitude: ['sunset', 'ارتفاع'],
+  hiColor: ['sun', 'إضاءة'], hiOpacity: ['sunMedium', 'شدتها'], shColor: ['moon', 'ظل'], shOpacity: ['sunDim', 'شدته'], invert: ['contrast', 'عكس'],
+  type: ['shapes', 'نوع'], scale: ['scaling', 'مقياس'], reverse: ['flip', 'عكس'], stops: ['rainbow', 'ألوان'], pattern: ['grid', 'نقش'], position: ['frame', 'موضع'],
+  'blendIf.thisLo': ['levels', 'أدنى'], 'blendIf.thisHi': ['levels', 'أعلى'], 'blendIf.underLo': ['layers', 'تحتها'], 'blendIf.underHi': ['layers2', 'فوقها']
+};
+
+/** تفعيل مؤثر (أو خيارات المزج العامة) على الطبقة عند فتح أداته */
+export function enableEffect(app, l, id) {
+  if (!l || (l.type !== 'image' && l.type !== 'group')) return;
+  ensure(l, id);
+  if (id !== 'general') l.style.effects[id].on = true;
+  app.changed({ save: false, structure: false });
   app.emit('layers');
+}
+
+export function fxCmds(app, id) {
+  const L = () => app.selected;
+  const changed = () => {
+    app.changed({ save: false, structure: false });
+    app.emit('layers');
+  };
+  const target = (o) => {
+    const l = L();
+    if (!l?.style) return null;
+    if (id === 'general') return o.layer ? l : l.style;
+    return l.style.effects?.[id] || null;
+  };
+  const cmds = [];
+  for (const [key, type, label, o = {}] of FIELDS[id]) {
+    const [ic, word] = ONE[key] || ['sliders', label.split(' ')[0]];
+    const get = () => {
+      const t = target(o);
+      if (!t) return 0;
+      if (id === 'general' && key === 'opacity') return Math.round(L().opacity * 100);
+      return getP(t, key);
+    };
+    const set = (v) => {
+      const t = target(o);
+      if (!t) return;
+      if (id === 'general' && key === 'opacity') L().opacity = v / 100;
+      else setP(t, key, v);
+    };
+    if (type === 'range') cmds.push({ icon: ic, label: word, slider: { min: o.min, max: o.max, unit: o.unit || '', get, set } });
+    else if (type === 'color') cmds.push({ icon: ic, label: word, color: { get, set } });
+    else if (type === 'select') cmds.push({ icon: ic, label: word, choice: { options: o.options, get, set } });
+    else if (type === 'toggle') cmds.push({ icon: ic, label: word, run: () => { app.checkpoint(label); set(!get()); app.changed(); }, on: () => !!get() });
+    else if (type === 'stops') cmds.push({ icon: ic, label: word, panel: () => { const t = target(o); return t ? stopsField(t, key, changed) : null; } });
+    else if (type === 'pattern') cmds.push({ icon: ic, label: word, panel: () => { const t = target(o); return t ? patternField(t, changed) : null; } });
+  }
+  if (id !== 'general') {
+    cmds.push({ icon: 'eyeOff', label: 'إيقاف', run: () => { const e = target({}); if (!e) return; app.checkpoint('إيقاف المؤثر'); e.on = !e.on; app.changed(); app.emit('layers'); }, on: () => target({})?.on === false });
+  }
+  return cmds;
 }
 
 // ---------------------------------------------------------------- التركيب
 export default {
   install({ app }) {
     app.openBlending = (l, focus) => openBlending(app, l, focus);
-    app.layerStyle = { copy: () => copyStyle(app), paste: () => pasteStyle(app), clear: () => clearStyle(app), styles: () => applySavedStyleDialog(app), hasStyle, hasEffects, EFFECTS };
+    app.layerStyle = { copy: () => copyStyle(app), paste: () => pasteStyle(app), clear: () => clearStyle(app), hasStyle, hasEffects, EFFECTS };
   }
 };

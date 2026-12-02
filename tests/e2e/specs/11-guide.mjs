@@ -4,9 +4,8 @@ export const touch = true;
 export const mobile = true;
 
 export const tests = {
-  async 'الدليل يفتح من تبويب الرئيسية ويعرض كل التبويبات والبحث يعمل'({ page, assert, shot }) {
-    await page.getByTestId('mtab-home').tap();
-    await page.getByTestId('ti-guide').tap();
+  async 'الدليل يفتح من الإعدادات ويعرض كل التبويبات والبحث يعمل'({ page, assert, shot }) {
+    await page.evaluate(() => void window.__app.openGuide());
     await page.getByTestId('guide-dlg').waitFor();
     assert.equal(await page.getByTestId('guide-tab').count(), 8, 'ثمانية تبويبات');
     const all = await page.getByTestId('guide-row').count();

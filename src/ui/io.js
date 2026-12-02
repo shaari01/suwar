@@ -113,14 +113,13 @@ export async function newDocDialog(app) {
       preset = v;
       custom.style.display = v === 'custom' ? 'flex' : 'none';
     }, { label: 'المقاس', testid: 'new-preset' }),
-    custom,
-    h('p', { class: 'hint' }, `أقصى مقاس على هذا الجهاز: ${app.maxSide} بكسل للضلع.`)
+    custom
   );
   const ok = await modal('لوحة جديدة', body, [
     { label: 'إلغاء', value: false },
     { label: 'إنشاء', value: true, primary: true, testid: 'new-ok' }
   ]);
-  if (!ok) return;
+  if (!ok) return false;
   let W = 1920;
   let H = 1080;
   if (preset === 'custom') {
@@ -134,6 +133,7 @@ export async function newDocDialog(app) {
   doc.untouched = preset === 'auto';
   app.setDoc(doc);
   await app.saveNow();
+  return true;
 }
 
 // ---------- المشاريع ----------
@@ -204,34 +204,49 @@ export async function exportImage(app, { format = 'png', scale = 1, quality = 0.
   return { blob, width: c.width, height: c.height };
 }
 
+/** «حفظ باسم» (§3): الاسم والصيغة معًا؛ صيغة المشروع وصيغ الصور في مكان واحد */
+export const saveAsDialog = (app) => exportDialog(app);
 export async function exportDialog(app) {
-  let format = 'png';
+  let format = 'lawha';
   let scale = 100;
   let quality = 92;
   const doc = app.doc;
-  const size = h('p', { class: 'hint', 'data-testid': 'export-size' });
-  const upd = () => (size.textContent = `المقاس الناتج: ${Math.round(doc.width * scale / 100)} × ${Math.round(doc.height * scale / 100)} بكسل`);
+  const size = h('p', { class: 'ver', 'data-testid': 'export-size' });
+  const upd = () => (size.textContent = `${Math.round(doc.width * scale / 100)} × ${Math.round(doc.height * scale / 100)}`);
+  const name = h('input', { type: 'text', class: 'text', value: doc.name || 'لوحة', 'data-testid': 'export-name' });
   upd();
   const qs = slider({ label: 'الجودة', min: 40, max: 100, value: quality, unit: '٪', onInput: (v) => (quality = v) });
   qs.style.display = 'none';
-  const fmts = [['png', 'PNG (شفاف، بلا فقد)'], ['jpeg', 'JPG (حجم أصغر)'], ['webp', 'WebP (شفاف وحجم صغير)'], ...exportFormats.map((f) => [f.id, f.label])];
+  const fmts = [['lawha', 'لوحة (.lawha)'], ['png', 'PNG'], ['jpeg', 'JPG'], ['webp', 'WebP'], ...exportFormats.map((f) => [f.id, f.label])];
+  const sc = slider({ label: 'الدقة', min: 10, max: 400, step: 5, value: scale, unit: '٪', testid: 'export-scale', onInput: (v) => { scale = v; upd(); } });
+  sc.style.display = 'none';
+  size.style.display = 'none';
   const body = h(
     'div',
     { class: 'form' },
+    h('label', { class: 'field' }, h('span', {}, 'الاسم'), name),
     selectBox(fmts, format, (v) => {
       format = v;
       qs.style.display = v === 'jpeg' || v === 'webp' ? '' : 'none';
+      sc.style.display = size.style.display = v === 'lawha' ? 'none' : '';
     }, { label: 'الصيغة', testid: 'export-format' }),
-    slider({ label: 'الدقة', min: 10, max: 400, step: 5, value: scale, unit: '٪', testid: 'export-scale', onInput: (v) => { scale = v; upd(); } }),
+    sc,
     size,
     qs
   );
-  const ok = await modal('تصدير', body, [
+  const ok = await modal('حفظ باسم', body, [
     { label: 'إلغاء', value: false },
-    { label: 'تصدير', value: true, primary: true, testid: 'export-ok' }
+    { label: 'حفظ', value: true, primary: true, testid: 'export-ok' }
   ]);
   if (!ok) return;
-  const b = busy('جارِ التصدير…');
+  const nm = name.value.trim() || doc.name || 'لوحة';
+  if (nm !== doc.name) {
+    doc.name = nm;
+    app.emit('doc');
+    app.changed({ structure: false });
+  }
+  if (format === 'lawha') return saveProjectFile(app);
+  const b = busy('…');
   try {
     const custom = exportFormats.find((f) => f.id === format);
     if (custom) {
@@ -239,8 +254,8 @@ export async function exportDialog(app) {
     } else {
       const { blob, width, height } = await exportImage(app, { format, scale: scale / 100, quality: quality / 100 });
       const ext = format === 'jpeg' ? 'jpg' : format;
-      await saveOrShare(blob, `${doc.name || 'لوحة'}.${ext}`);
-      toast(`صُدّرت الصورة ${width}×${height}`);
+      await saveOrShare(blob, `${nm}.${ext}`);
+      toast(`${width}×${height}`);
     }
   } catch (e) {
     console.error(e);

@@ -8,13 +8,13 @@ import { App } from './app.js';
 import { Viewport } from './ui/viewport.js';
 import { LayersPanel } from './ui/layers.js';
 import { PropsPanel } from './ui/props.js';
-import { h, iconBtn, toast, modal } from './ui/dom.js';
+import { h, iconBtn, toast } from './ui/dom.js';
 import { icon } from './ui/icons.js';
 import { MoveTool, HandTool } from './tools/move.js';
-import { importDialog, exportDialog, projectsDialog, bindDropAndPaste, saveProjectFile, newDocDialog } from './ui/io.js';
-import { duplicateLayer, deleteLayer, flattenImage, rasterizeLayer } from './core/ops.js';
+import { bindDropAndPaste, saveAsDialog } from './ui/io.js';
+import { installTextWindow } from './ui/textwin.js';
 import { createDoc } from './core/doc.js';
-import { getSetting, loadProject, requestPersist } from './core/store.js';
+import { getSetting, setSetting, loadProject, requestPersist } from './core/store.js';
 import { features } from './features.js';
 import { CropTool } from './tools/crop.js';
 import { buildShell, applyTheme, settingsDialog } from './ui/shell.js';
@@ -39,23 +39,9 @@ async function boot() {
   applyTheme((await getSetting('theme', 'dark')) || 'dark');
 
   // ---------- الهيكل ----------
-  const projName = h('button', { class: 'proj-name', type: 'button', 'data-testid': 'proj-name', onclick: () => projectsDialog(app) });
-  const saveState = h('span', { class: 'save-state', 'data-testid': 'save-state' }, '');
-  const undoB = iconBtn('undo', 'تراجع', () => app.undo(), { testid: 'undo', showLabel: false });
-  const redoB = iconBtn('redo', 'إعادة', () => app.redo(), { testid: 'redo', showLabel: false });
-  const menuB = iconBtn('menu', 'القائمة', () => openMenu(app), { testid: 'menu', showLabel: false });
-  const top = h(
-    'header',
-    { class: 'topbar' },
-    h('div', { class: 'brand' }, h('button', { type: 'button', class: 'brand-home', 'aria-label': 'الشاشة الرئيسية', title: 'الشاشة الرئيسية', 'data-testid': 'brand-home', onclick: () => app.showHome?.() }, h('img', { src: 'icons/icon-192.png', alt: '', width: 30, height: 30 })), projName, saveState),
-    h('div', { class: 'tb-actions' },
-      undoB,
-      redoB,
-      iconBtn('import', 'استيراد', () => importDialog(app), { testid: 'import' }),
-      iconBtn('export', 'تصدير', () => exportDialog(app), { testid: 'export' }),
-      menuB
-    )
-  );
+  // الشريط العلوي (§3): البيت وحده يسارًا، وتحديد ويد وعدسة وتراجع وتقدّم ومعاينة يمينًا (يبنيها الهيكل)
+  const tbActions = h('div', { class: 'tb-actions' });
+  const top = h('header', { class: 'topbar' }, tbActions);
 
   const rail = h('nav', { class: 'toolrail', 'aria-label': 'الأدوات', 'data-testid': 'toolrail' });
   const stage = h('main', { class: 'stage' });
@@ -85,7 +71,6 @@ async function boot() {
   }
   app.on('review', () => {
     reviewBar.hidden = !app.review;
-    if (app.review) reviewLbl.textContent = 'معاينة: ' + app.review.label;
   });
   stage.append(optBar, viewHost, reviewBar, zoomBar);
 
@@ -127,11 +112,15 @@ async function boot() {
   app.showSideTab = showTab;
 
   // ---------- الواجهة (الجوال/التابلت/اللابتوب) ----------
-  const shellApi = buildShell(app, { top, rail, stage, side, optBar, showSideTab: showTab, menuBtn: menuB, undoB, redoB });
+  const shellApi = buildShell(app, { top, tbActions, rail, stage, side, optBar, showSideTab: showTab });
   const tabletApi = installTablet(app, { stage, side, top });
   const laptopApi = installLaptop(app, { top, side, stage, panes, sideTabs, showSideTab: showTab });
   app.showTab = (id) => app.showPanel(id);
   app.openSettings = () => settingsDialog(app);
+  app.saveAs = () => saveAsDialog(app);
+  installTextWindow(app);
+  app.gestures = (await getSetting('gestures', true)) !== false;
+  app.setGestures = async (v) => { app.gestures = !!v; await setSetting('gestures', !!v); };
   app.openGuide = () => openGuide(app);
 
   // ---------- الأدوات ----------
@@ -140,24 +129,15 @@ async function boot() {
     const t = app.tool;
     const opts = t?.options?.();
     if (opts) optBar.append(opts);
-    else optBar.append(h('span', { class: 'hint' }, t?.label || ''));
   };
   app.on('tool', syncTool);
   app.on('select', () => app.tool?.onSelect?.() );
   app.on('tool-options', syncTool);
 
   // ---------- الحالة ----------
-  const syncHist = () => {
-    undoB.disabled = !app.history.canUndo();
-    redoB.disabled = !app.history.canRedo();
-    undoB.title = app.history.canUndo() ? 'تراجع: ' + app.history.lastLabel() : 'تراجع';
-  };
-  app.on('history', syncHist);
-  app.on('doc', () => (projName.textContent = app.doc.name));
-  app.on('saving', (s) => (saveState.textContent = s ? 'جارِ الحفظ…' : 'محفوظ ✓'));
+  app.on('saving', (s) => document.body.classList.toggle('saving', !!s));
   app.on('zoom', (z) => (zoomLbl.textContent = Math.round(z * 100) + '٪'));
   app.on('error', (e) => toast(e.message || String(e), { kind: 'error' }));
-  syncHist();
 
   // ---------- فتح آخر مشروع ----------
   try {
@@ -193,35 +173,6 @@ async function boot() {
     });
   }
   document.body.classList.add('ready');
-}
-
-function openMenu(app) {
-  const items = [
-    { icon: 'open', label: 'مشاريعي', run: () => projectsDialog(app), testid: 'm-projects' },
-    { icon: 'newFile', label: 'لوحة جديدة', run: () => newDocDialog(app), testid: 'm-new' },
-    { icon: 'save', label: 'حفظ ملف المشروع (.lawha)', run: () => saveProjectFile(app), testid: 'm-savefile' },
-    { icon: 'layers2', label: 'تسطيح الطبقة المحددة', run: () => rasterizeLayer(app) },
-    { icon: 'image', label: 'تسطيح اللوحة كلها', run: () => flattenImage(app) },
-    ...menuItems,
-    { icon: 'home', label: 'الشاشة الرئيسية', run: () => app.showHome(), testid: 'm-home' },
-    { icon: 'settings', label: 'الإعدادات', run: () => settingsDialog(app), testid: 'm-settings' },
-    { icon: 'info', label: 'حول البرنامج', run: () => aboutDialog() }
-  ];
-  const list = h('div', { class: 'menu-list' });
-  const body = h('div', {}, list);
-  const p = modal('القائمة', body, []);
-  for (const it of items) {
-    list.append(h('button', { class: 'menu-item', type: 'button', 'data-testid': it.testid, onclick: () => { body.closeModal(null); it.run(); } }, icon(it.icon, 24), h('span', {}, it.label)));
-  }
-  return p;
-}
-
-function aboutDialog() {
-  modal('حول «لوحة»', h('div', { class: 'about' },
-    h('p', {}, 'برنامج شخصي لقصّ العناصر من الصور وتركيبها في لوحة واحدة منسجمة.'),
-    h('p', {}, 'يعمل بلا إنترنت بعد التحميل الأول، وكل ملفاتك محفوظة على جهازك فقط.'),
-    h('p', { class: 'hint' }, 'الإصدار ' + __APP_VERSION__)
-  ));
 }
 
 boot();

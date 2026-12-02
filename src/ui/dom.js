@@ -241,3 +241,150 @@ export function downloadBlob(blob, filename) {
     a.remove();
   }, 2000);
 }
+
+// ---------- شريط الألوان (الرسالة 4، البند 3): ثلاثة منزلقات رفيعة ----------
+// اللون (من الأحمر إلى البنفسجي)، والإشباع (من الرمادي إلى الصافي)، والدرجة (من الفاتح إلى القاتم).
+// تتلون حيًا حسب اللون المختار، وبجانبها مربع اللون: على اللابتوب يفتح خانة HEX، وعلى اللمس لا يفتح شيئًا.
+// لا دوائر ولا ألوان محفوظة. الإصبع يحرّك المنزلق بسحب أفقي فقط، والسحب العمودي يمرّر.
+const HUE_MAX = 300;
+export function toHex(c) {
+  if (!c) return '#000000';
+  if (/^#[0-9a-f]{6}$/i.test(c)) return c.toLowerCase();
+  if (/^#[0-9a-f]{3}$/i.test(c)) return '#' + c.slice(1).split('').map((x) => x + x).join('').toLowerCase();
+  return '#000000';
+}
+const hexRGB = (c) => [1, 3, 5].map((i) => parseInt(toHex(c).slice(i, i + 2), 16));
+export function hexToHsl(hex) {
+  const [r, g, b] = hexRGB(hex).map((v) => v / 255);
+  const mx = Math.max(r, g, b);
+  const mn = Math.min(r, g, b);
+  const l = (mx + mn) / 2;
+  const d = mx - mn;
+  let hh = 0;
+  let ss = 0;
+  if (d) {
+    ss = d / (1 - Math.abs(2 * l - 1));
+    hh = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    hh *= 60;
+    if (hh < 0) hh += 360;
+  }
+  return [hh, ss * 100, l * 100];
+}
+export function hslToHex(hh, ss, l) {
+  ss /= 100;
+  l /= 100;
+  const k = (n) => (n + hh / 30) % 12;
+  const a = ss * Math.min(l, 1 - l);
+  const f = (n) => l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1));
+  return '#' + [f(0), f(8), f(4)].map((v) => Math.round(v * 255).toString(16).padStart(2, '0')).join('');
+}
+export function colorInput(value, onChange, { onInput, testid } = {}) {
+  let hex = toHex(value);
+  let [H, S, L] = hexToHsl(hex);
+  if (H > HUE_MAX) H = HUE_MAX;
+  const sq = h('button', { type: 'button', class: 'colorsq', 'aria-label': 'اللون', title: 'اللون', 'data-testid': testid ? testid + '-sq' : null });
+  const bars = {};
+  const paint = () => {
+    const hs = Math.max(S, 55);
+    const hl = Math.min(70, Math.max(35, L));
+    bars.h.track.style.background = `linear-gradient(to right, ${[0, 60, 120, 180, 240, HUE_MAX].map((x) => `hsl(${x} ${hs}% ${hl}%)`).join(',')})`;
+    bars.s.track.style.background = `linear-gradient(to right, hsl(${H} 0% ${L}%), hsl(${H} 100% ${L}%))`;
+    bars.l.track.style.background = `linear-gradient(to right, hsl(${H} ${S}% 100%), hsl(${H} ${S}% 50%), hsl(${H} ${S}% 0%))`;
+    bars.h.knob.style.left = `${(H / HUE_MAX) * 100}%`;
+    bars.s.knob.style.left = `${S}%`;
+    bars.l.knob.style.left = `${100 - L}%`;
+    sq.style.background = hex;
+    wrap.dataset.value = hex;
+  };
+  const setFrom = (k, t, final) => {
+    t = Math.min(1, Math.max(0, t));
+    if (k === 'h') H = t * HUE_MAX;
+    else if (k === 's') S = t * 100;
+    else L = (1 - t) * 100;
+    if (k === 'h' && S < 5) {
+      S = 100;
+      if (L < 15 || L > 90) L = 50;
+    }
+    if ((k === 'h' || k === 's') && (L < 3 || L > 97)) L = 50;
+    hex = hslToHex(H, S, L);
+    paint();
+    onInput?.(hex);
+    if (final) onChange(hex);
+  };
+  const bar = (k, label) => {
+    const knob = h('span', { class: 'hslknob' });
+    const track = h('div', { class: 'hsltrack', 'data-k': k, role: 'slider', 'aria-label': label, title: label, 'data-testid': testid ? testid + '-' + k : null }, knob);
+    let st = null;
+    const at = (e) => {
+      const r = track.getBoundingClientRect();
+      return (e.clientX - r.left) / r.width;
+    };
+    track.addEventListener('pointerdown', (e) => {
+      st = { x: e.clientX, y: e.clientY, on: e.pointerType === 'mouse', id: e.pointerId };
+      if (st.on) {
+        try { track.setPointerCapture(e.pointerId); } catch {}
+        setFrom(k, at(e), false);
+      }
+    });
+    track.addEventListener('pointermove', (e) => {
+      if (!st || e.pointerId !== st.id) return;
+      if (!st.on) {
+        const dx = e.clientX - st.x;
+        const dy = e.clientY - st.y;
+        if (Math.abs(dy) > 8 && Math.abs(dy) > Math.abs(dx)) { st = null; return; }
+        if (Math.abs(dx) < 6) return;
+        st.on = true;
+        try { track.setPointerCapture(e.pointerId); } catch {}
+      }
+      setFrom(k, at(e), false);
+    });
+    track.addEventListener('pointerup', (e) => {
+      if (!st) return;
+      const was = st.on;
+      st = null;
+      if (was) setFrom(k, at(e), true);
+    });
+    track.addEventListener('pointercancel', () => (st = null));
+    bars[k] = { track, knob };
+    return track;
+  };
+  const col = h('div', { class: 'hslbars' }, bar('h', 'اللون'), bar('s', 'الإشباع'), bar('l', 'الدرجة'));
+  sq.addEventListener('click', () => {
+    if (document.body.dataset.ui !== 'laptop') return;
+    const old = wrap.querySelector('.hexin');
+    if (old) return old.remove();
+    const inp = h('input', { class: 'hexin', value: hex, maxlength: 7, dir: 'ltr', 'aria-label': 'HEX', spellcheck: 'false', 'data-testid': testid ? testid + '-hex' : null });
+    inp.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Escape') inp.remove();
+      if (e.key !== 'Enter') return;
+      let v = inp.value.trim();
+      if (!v.startsWith('#')) v = '#' + v;
+      if (!/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(v)) return;
+      hex = toHex(v);
+      [H, S, L] = hexToHsl(hex);
+      if (H > HUE_MAX) H = HUE_MAX;
+      paint();
+      onInput?.(hex);
+      onChange(hex);
+      inp.remove();
+    });
+    wrap.append(inp);
+    inp.focus();
+    inp.select();
+  });
+  const wrap = h('div', { class: 'colorpick', 'data-testid': testid }, sq, col);
+  wrap.setHex = (v) => {
+    hex = toHex(v);
+    [H, S, L] = hexToHsl(hex);
+    if (H > HUE_MAX) H = HUE_MAX;
+    paint();
+  };
+  paint();
+  return wrap;
+}
+
+/** حقل لون باسم (للنوافذ): الاسم ثم شريط الألوان */
+export function colorField(label, value, onChange, opts = {}) {
+  return h('div', { class: 'field colorfield' }, h('span', {}, label), colorInput(value, onChange, opts));
+}
