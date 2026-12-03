@@ -13,7 +13,7 @@ export function cmdBtn(c, onClick, testid) {
 /** تشغيل أمر: الأفعال تعمل فورًا، والأدوات تظهر تحت الصف */
 export async function runCmd(app, c, show) {
   if (c.run) await c.run(app);
-  if (c.slider || c.color || c.choice) return show(control(app, c)), true;
+  if (c.slider || c.color || c.choice || c.el) return show(control(app, c)), true;
   if (c.panel) {
     const el = await c.panel(app);
     if (el) await modal(c.label, el, [{ label: '✓', value: null, primary: true, testid: 'panel-done' }], { sheet: true, testid: 'cmd-sheet' });
@@ -25,6 +25,7 @@ export async function runCmd(app, c, show) {
 
 /** منزلق أو لون أو اختيار مربوط بالأمر، مع نقطة تراجع لكل تعديل */
 export function control(app, c) {
+  if (c.el) return c.el(app);
   const hist = c.slider?.hist !== false;
   const live = () => app.changed({ save: false, structure: !!(c.slider?.sync || c.color?.sync) });
   if (c.color) {
@@ -72,7 +73,7 @@ export async function cmdPanel(app, it, { extra = [], compact = false } = {}) {
   const pick = async (i) => {
     const c = cmds[i];
     if (!c) return;
-    const ctl = !!(c.slider || c.color || c.choice);
+    const ctl = !!(c.slider || c.color || c.choice || c.el);
     if (ctl && cur === i && !opts.hidden) { cur = -1; show(null); sync(); return; }
     if (ctl) cur = i;
     else if (!c.on) { /* فعل: لا يبقى مضيئًا */ }
@@ -82,8 +83,8 @@ export async function cmdPanel(app, it, { extra = [], compact = false } = {}) {
   cmds.forEach((c, i) => row.append(cmdBtn(c, () => pick(i), 'cmd-' + i)));
   const el = h('div', { class: 'cmdpanel' + (compact ? ' compact' : '') }, opts, row);
   sync();
-  // أداة لها منزلق أو لون واحد يُفتح مباشرة
-  const firstCtl = cmds.findIndex((c, i) => i >= extra.length && (c.slider || c.color));
+  // أداة لها منزلق أو لون أو شبكة يُفتح أولها مباشرة
+  const firstCtl = cmds.findIndex((c, i) => i >= extra.length && (c.slider || c.color || c.el));
   if (firstCtl >= 0 && !cmds.slice(extra.length, firstCtl).some((c) => c.run && !c.on)) pick(firstCtl);
   return { el, pick, cmds, sync };
 }

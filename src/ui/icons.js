@@ -17,7 +17,8 @@ import {
   CircleDot, Spotlight, Lightbulb, Gem, Ribbon, PaintBucket, Pipette, Haze, Pill, Ban, Puzzle, Wand, CaseSensitive,
   ALargeSmall, Baseline, TypeOutline, TextAlignCenter, Bold, FileInput, LogOut, SaveAll, TextCursorInput, Crosshair,
   AlignStartVertical, AlignEndVertical, AlignStartHorizontal, AlignEndHorizontal, AlignCenterVertical, ArrowUpToLine,
-  Minimize, Sunset, Glasses, ClipboardPaste, Flame, Gauge, CopySlash, ScanFace, Highlighter, Shrink, Frame, Ratio
+  Minimize, Sunset, Glasses, ClipboardPaste, Flame, Gauge, CopySlash, ScanFace, Highlighter, Shrink, Frame, Ratio,
+  Smile, Heart, Leaf, PartyPopper
 } from 'lucide';
 
 const MAP = {
@@ -49,7 +50,8 @@ const MAP = {
   crosshair: Crosshair, alR: AlignEndVertical, alL: AlignStartVertical, alT: AlignStartHorizontal, alB: AlignEndHorizontal,
   alCV: AlignCenterVertical, alCH: AlignCenterHorizontal, toTop: ArrowUpToLine, toBottom: ArrowDownToLine, minimize: Minimize,
   sunset: Sunset, glasses: Glasses, paste: ClipboardPaste, flame: Flame, gauge: Gauge, copySlash: CopySlash, scanFace: ScanFace,
-  highlighter: Highlighter, shrink: Shrink, frame: Frame, ratio: Ratio, imagePlus: ImagePlus
+  highlighter: Highlighter, shrink: Shrink, frame: Frame, ratio: Ratio, imagePlus: ImagePlus,
+  smile: Smile, heart: Heart, leaf: Leaf, party: PartyPopper
 };
 
 export function icon(name, size = 26) {

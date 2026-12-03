@@ -14,6 +14,7 @@ import { duplicateLayer, deleteLayer, moveLayer, flattenImage, rasterizeLayer, m
 import { layerBounds, BLEND_MODES, findLayer } from '../core/doc.js';
 import { deepCloneKeepRasters, uid } from '../core/util.js';
 import { canvasSizeDialog } from './tabs.js';
+import { emojiGrid, myStickersGrid } from '../features/stickers.js';
 import { VIEW_MODES } from '../tools/cut.js';
 
 export const CATS = [
@@ -369,10 +370,21 @@ export function buildCatalog(app) {
   const tslider = (icon, label, k, min, max) => ({ icon, label, slider: { min, max, get: (a) => T(a)?.[k] ?? 0, set: (a, v) => { const t = T(a); if (t) { t[k] = v; reText(a); } }, sync: true } });
   const tcolor = (icon, label, k) => ({ icon, label, color: { get: (a) => T(a)?.[k] || '#ffffff', set: (a, c) => { const t = T(a); if (t) { t[k] = c; reText(a); } }, sync: true } });
   const text = [
-    { id: 'write', icon: 'pen', label: 'كتابة', name: 'كتابة', hint: 'نص جديد، أو تعديل النص المحدد', key: 'T', menu: true,
+    // صفحة النص (على طريقة VivaVideo): كل إعدادات النص في صفحة واحدة لا يظهر فيها غيرها
+    { id: 'write', icon: 'pen', label: 'كتابة', name: 'صفحة النص', hint: 'نص جديد أو تعديل المحدد، مع خطه وحجمه ولونه وحدوده في صفحة واحدة', key: 'T',
+      iso: { tool: 'move', layer: 'none' },
+      start: async (a) => { if (!txt(a)) await a.newText?.(); },
       cmds: [
         { icon: 'plus', label: 'جديد', run: (a) => a.newText?.() },
-        { icon: 'textCursor', label: 'تعديل', run: (a) => (txt(a) ? a.editText?.(txt(a)) : toast('اختر نصًّا')) }
+        { icon: 'textCursor', label: 'تعديل', run: (a) => (txt(a) ? a.editText?.(txt(a)) : toast('اختر نصًّا')) },
+        { icon: 'caseSensitive', label: 'خط', run: (a) => (txt(a) ? fontPicker(a) : toast('اختر نصًّا')) },
+        tslider('textSize', 'حجم', 'size', 8, 600),
+        tcolor('baseline', 'لون', 'color'),
+        tslider('typeOutline', 'حدود', 'stroke', 0, 30),
+        tcolor('pipette', 'لونها', 'strokeColor'),
+        { icon: 'textAlign', label: 'محاذاة', choice: { options: [['right', 'يمين'], ['center', 'وسط'], ['left', 'يسار']], get: (a) => T(a)?.align || 'center', set: (a, v) => { const t = T(a); if (t) { t.align = v; reText(a); } } } },
+        { icon: 'bold', label: 'عريض', run: tset('عريض', 'bold', (v) => !v), on: (a) => !!T(a)?.bold },
+        { icon: 'highlighter', label: 'ظل', run: tset('ظل النص', 'shadow', (v) => !v), on: (a) => !!T(a)?.shadow }
       ] },
     { id: 'font', icon: 'caseSensitive', label: 'خط', name: 'الخط', hint: 'الخطوط المدمجة وخطوطك', need: 'text', direct: (a) => fontPicker(a) },
     { id: 'tsize', icon: 'textSize', label: 'حجم', name: 'حجم النص', hint: 'حجم النص', need: 'text', iso: { tool: 'move', layer: 'text' }, cmds: [tslider('textSize', 'حجم', 'size', 8, 600)] },
@@ -392,6 +404,15 @@ export function buildCatalog(app) {
         { icon: 'phone', label: 'جهاز', run: (a) => addFromDevice(a) },
         { icon: 'fileInput', label: 'برامجي', run: (a) => importFromPrograms(a) },
         { icon: 'library', label: 'عناصر', run: (a) => a.showPanel('library') }
+      ] },
+    // صفحة الملصقات: رموز تعبيرية وملصقاتي، لمسة تضيف
+    { id: 'sticker', icon: 'sticker', label: 'ملصق', name: 'الملصقات', hint: 'رموز تعبيرية وملصقاتك: لمسة تضيف، والإصبعان يكبّران ويديران', iso: { tool: 'move', layer: 'none' },
+      cmds: [
+        { icon: 'smile', label: 'وجوه', el: (a) => emojiGrid(a, 'faces') },
+        { icon: 'heart', label: 'قلوب', el: (a) => emojiGrid(a, 'hearts') },
+        { icon: 'leaf', label: 'طبيعة', el: (a) => emojiGrid(a, 'nature') },
+        { icon: 'party', label: 'مناسبات', el: (a) => emojiGrid(a, 'party') },
+        { icon: 'library', label: 'ملصقاتي', el: (a) => myStickersGrid(a) }
       ] },
     { id: 'replace', icon: 'replace', label: 'استبدال', name: 'استبدال الصورة', hint: 'صورة أخرى في المكان والعرض نفسيهما', need: 'image', direct: (a) => replaceImage(a) },
     { id: 'dup', icon: 'copyPlus', label: 'تكرار', name: 'تكرار الطبقة', hint: 'نسخة من الطبقة فوقها', key: 'Ctrl+J', need: 'layer', direct: (a) => duplicateLayer(a) },

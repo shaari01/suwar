@@ -669,3 +669,23 @@ body[data-ui=laptop] .colorsq { cursor: pointer; }
 .fontrow.on { color: var(--accent); }
 body[data-ui] .btn.mtab { min-width: var(--hit); min-height: var(--hit); max-height: var(--hit); width: var(--hit); flex: none; padding: 0; gap: 0; font-size: 0; }
 body.textwin-open .reviewbar { display: none !important; }
+
+/* ============================== أسلوب VivaVideo (رسالة 2026-12-03) ============================== */
+/* مساحة عمل ثابتة لا يتغير حجمها: الشريط العلوي وصفحة الأداة بالارتفاع نفسه، ومنطقة الأدوات وصفحة الأداة بالارتفاع نفسه */
+:root { --top-h: 40px; --dock: 130px; }
+body[data-ui=mobile] .topbar, body[data-ui=mobile].iso .isotop { height: calc(var(--top-h) + env(safe-area-inset-top)); min-height: 0; flex: none; box-sizing: border-box; }
+body[data-ui=mobile] .bottombar { height: calc(var(--dock) + env(safe-area-inset-bottom)); justify-content: flex-end; box-sizing: border-box; overflow: hidden; }
+body[data-ui=mobile] .catbar { padding-bottom: env(safe-area-inset-bottom); }
+body[data-ui=mobile].iso .isodock { height: calc(var(--dock) + env(safe-area-inset-bottom)); max-height: none; display: flex; flex-direction: column; overflow: hidden; box-sizing: border-box; }
+.isodock .cmdpanel { flex: 1; min-height: 0; justify-content: flex-end; }
+.isodock .cmdopts { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; justify-content: center; }
+.isodock .cmdopts[hidden] { display: none; }
+.isodock .cmdrow { flex: none; }
+/* شبكة الملصقات */
+.stkgrid { display: grid; grid-auto-flow: column; grid-template-rows: repeat(2, 38px); grid-auto-columns: 38px; gap: 2px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; padding: 2px 0; }
+.stkgrid::-webkit-scrollbar { display: none; }
+.stk { width: 38px; height: 38px; padding: 0; border: 0; border-radius: 8px; background: transparent; font-size: 26px; line-height: 38px; display: grid; place-items: center; font-family: "Noto Color Emoji", "Samsung Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif; }
+.stk:active { background: var(--panel2); }
+.stk-img img { width: 34px; height: 34px; object-fit: contain; }
+.stk-add { color: var(--accent); font-size: 24px; border: 1px dashed var(--muted); }
+.cmdfloat .stkgrid { max-width: 340px; }

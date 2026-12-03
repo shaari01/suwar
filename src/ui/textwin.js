@@ -23,8 +23,9 @@ export function isTextWinOpen() {
 export function installTextWindow(app) {
   app.newText = async (at) => {
     if (app.ui === 'laptop') return addTextLayer(app, at);
+    const base = app.history.undoStack.length;
     const l = await addTextLayer(app, at, PLACEHOLDER);
-    if (l) openTextWin(app, l, { isNew: true });
+    if (l) openTextWin(app, l, { isNew: true, base });
     return l;
   };
   app.editText = async (l) => {
@@ -45,11 +46,13 @@ function setValue(l, v) {
   rerender(l);
 }
 
-export function openTextWin(app, l, { isNew = false } = {}) {
+export function openTextWin(app, l, { isNew = false, base = app.history.undoStack.length } = {}) {
   closeTextWin();
   if (!l?.text) return;
-  // التعديل كله معاينة واحدة: ✓ تعتمد و✕ تعيد ما كان (وتحذف النص الجديد)
-  if (!isNew) {
+  // التعديل كله معاينة واحدة: ✓ تعتمد و✕ تعيد ما كان (وتحذف النص الجديد).
+  // داخل صفحة (عزل) تبقى معاينة الصفحة نفسها، و✕ هنا ترجع إلى ما قبل النافذة فقط
+  const inIso = !!app.iso;
+  if (!isNew && !inIso) {
     app.acceptReview();
     app.review = { base: app.history.undoStack.length, label: 'تعديل النص' };
     app.emit('review');
@@ -82,16 +85,22 @@ export function openTextWin(app, l, { isNew = false } = {}) {
     closeTextWin();
     if (t && !ta.value.trim()) {
       app.edit('حذف النص', (doc) => removeById(doc.layers, id));
-      app.acceptReview();
+      if (!inIso) app.acceptReview();
       return;
     }
-    app.acceptReview();
+    if (!inIso) app.acceptReview();
     app.changed();
     app.emit('props-refresh');
+    // نص جديد: تُفتح صفحة النص بإعداداته وحدها
+    if (isNew && !inIso && app.ui === 'mobile') app.runItem?.('text', 'write');
   };
   const no = () => {
     closeTextWin();
-    app.cancelReview();
+    if (inIso) {
+      while (app.history.undoStack.length > base) app.undo();
+      app.history.redoStack.length = 0;
+      app.history.emit();
+    } else app.cancelReview();
     app.emit('props-refresh');
   };
   const bar = h('div', { class: 'twbar' },

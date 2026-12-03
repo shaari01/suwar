@@ -1,5 +1,6 @@
 // أداة النقل والتحجيم والتدوير
 import { layerCorners, layerMatrix, invertMatrix, applyMatrix, allLayers } from '../core/doc.js';
+import { deleteLayer, duplicateLayer } from '../core/ops.js';
 
 const HANDLE = 22; // نصف قطر مقبض اللمس بالبكسل على الشاشة
 
@@ -32,12 +33,20 @@ export class MoveTool {
     return null;
   }
 
+  /** إطار الطبقة وأزرار زواياه (على طريقة VivaVideo): ✕ حذف، ✎ تعديل النص (أو ⧉ تكرار للصورة)،
+   *  ↻ سحبه يكبّر ويدير معًا، ⇋ قلب. الأزرار خارج الزوايا قليلًا حتى لا تغطي الطبقة */
   handles(l, vp) {
     const pts = layerCorners(l).map(([x, y]) => vp.toScreen(x, y));
-    const top = [(pts[0][0] + pts[1][0]) / 2, (pts[0][1] + pts[1][1]) / 2];
-    const ang = l.rot - Math.PI / 2;
-    const rot = [top[0] + Math.cos(ang) * 44, top[1] + Math.sin(ang) * 44];
-    return { corners: pts, rot, top };
+    const [cx, cy] = vp.toScreen(l.x, l.y);
+    const out = (p) => {
+      const dx = p[0] - cx;
+      const dy = p[1] - cy;
+      const d = Math.hypot(dx, dy) || 1;
+      return [p[0] + (dx / d) * 6, p[1] + (dy / d) * 6];
+    };
+    const [tl, tr, br, bl] = pts.map(out);
+    // في الواجهة العربية: ✕ أعلى اليمين، و✎ أعلى اليسار، و↻ أسفل اليسار، و⇋ أسفل اليمين
+    return { corners: pts, center: [cx, cy], btn: { del: tr, edit: tl, rs: bl, flip: br } };
   }
 
   down(e) {
@@ -46,18 +55,28 @@ export class MoveTool {
     const sel = app.selected;
     if (sel && sel.type === 'image' && !sel.locked) {
       const hd = this.handles(sel, vp);
-      if (Math.hypot(e.sx - hd.rot[0], e.sy - hd.rot[1]) < HANDLE) {
-        app.checkpoint('تدوير');
-        this.drag = { kind: 'rot', l: sel, start: Math.atan2(e.y - sel.y, e.x - sel.x), rot0: sel.rot };
+      const near = (p) => Math.hypot(e.sx - p[0], e.sy - p[1]) < HANDLE;
+      if (near(hd.btn.del)) {
+        this.drag = null;
+        deleteLayer(app, sel.id);
         return;
       }
-      for (let i = 0; i < 4; i++) {
-        const c = hd.corners[i];
-        if (Math.hypot(e.sx - c[0], e.sy - c[1]) < HANDLE) {
-          app.checkpoint('تحجيم');
-          this.drag = { kind: 'scale', l: sel, d0: Math.hypot(e.x - sel.x, e.y - sel.y), sx0: sel.sx, sy0: sel.sy };
-          return;
-        }
+      if (near(hd.btn.edit)) {
+        this.drag = null;
+        if (sel.text && app.editText) app.editText(sel);
+        else duplicateLayer(app);
+        return;
+      }
+      if (near(hd.btn.flip)) {
+        this.drag = null;
+        app.edit('قلب أفقي', () => (sel.sx = -sel.sx));
+        return;
+      }
+      if (near(hd.btn.rs)) {
+        // سحبة واحدة تكبّر وتدير حول المركز
+        app.checkpoint('تحجيم وتدوير');
+        this.drag = { kind: 'rs', l: sel, d0: Math.max(1, Math.hypot(e.x - sel.x, e.y - sel.y)), a0: Math.atan2(e.y - sel.y, e.x - sel.x), sx0: sel.sx, sy0: sel.sy, rot0: sel.rot };
+        return;
       }
     }
     // داخل الطبقة المحددة؟ نسحبها حتى لو تحتها طبقة أخرى
@@ -90,6 +109,15 @@ export class MoveTool {
       const k = Math.max(0.01, Math.hypot(e.x - l.x, e.y - l.y) / Math.max(1, d.d0));
       l.sx = d.sx0 * k;
       l.sy = d.sy0 * k;
+    } else if (d.kind === 'rs') {
+      const k = Math.max(0.01, Math.hypot(e.x - l.x, e.y - l.y) / d.d0);
+      l.sx = d.sx0 * k;
+      l.sy = d.sy0 * k;
+      let r = d.rot0 + Math.atan2(e.y - l.y, e.x - l.x) - d.a0;
+      // يلتصق بالزوايا القائمة عند الاقتراب منها
+      const q = Math.round(r / (Math.PI / 2)) * (Math.PI / 2);
+      if (Math.abs(r - q) < 0.05 || e.shift) r = e.shift ? Math.round(r / (Math.PI / 12)) * (Math.PI / 12) : q;
+      l.rot = r;
     } else if (d.kind === 'rot') {
       let r = d.rot0 + Math.atan2(e.y - l.y, e.x - l.x) - d.start;
       if (e.shift) r = Math.round(r / (Math.PI / 12)) * (Math.PI / 12);
@@ -135,25 +163,66 @@ export class MoveTool {
     if (!l || l.type !== 'image' || !l.visible) return;
     const hd = this.handles(l, vp);
     g.lineWidth = 1.5;
-    g.strokeStyle = '#8db600';
+    g.strokeStyle = '#ffffff';
+    g.setLineDash([5, 4]);
     g.beginPath();
     hd.corners.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
     g.closePath();
     g.stroke();
+    g.setLineDash([]);
     if (l.locked) return;
-    g.beginPath();
-    g.moveTo(hd.top[0], hd.top[1]);
-    g.lineTo(hd.rot[0], hd.rot[1]);
-    g.stroke();
-    const dot = (x, y, r) => {
+    const R = 11;
+    const disc = ([x, y], fill) => {
       g.beginPath();
-      g.arc(x, y, r, 0, Math.PI * 2);
-      g.fillStyle = '#fff';
+      g.arc(x, y, R, 0, Math.PI * 2);
+      g.fillStyle = fill;
       g.fill();
+      g.lineWidth = 1.5;
+      g.strokeStyle = '#fff';
       g.stroke();
     };
-    for (const [x, y] of hd.corners) dot(x, y, 9);
-    dot(hd.rot[0], hd.rot[1], 10);
+    g.lineCap = 'round';
+    g.lineJoin = 'round';
+    // ✕ حذف
+    const [dx, dy] = hd.btn.del;
+    disc(hd.btn.del, '#e5484d');
+    g.lineWidth = 2;
+    g.beginPath();
+    g.moveTo(dx - 4, dy - 4); g.lineTo(dx + 4, dy + 4);
+    g.moveTo(dx + 4, dy - 4); g.lineTo(dx - 4, dy + 4);
+    g.stroke();
+    // ✎ تعديل النص، أو ⧉ تكرار
+    const [ex, ey] = hd.btn.edit;
+    disc(hd.btn.edit, '#8db600');
+    g.lineWidth = 2;
+    g.strokeStyle = '#121212';
+    g.beginPath();
+    if (l.text) {
+      g.moveTo(ex - 4, ey + 4); g.lineTo(ex + 4, ey - 4);
+      g.moveTo(ex - 5, ey + 5); g.lineTo(ex - 2, ey + 5);
+    } else {
+      g.rect(ex - 5, ey - 2, 7, 7);
+      g.moveTo(ex - 2, ey - 5); g.lineTo(ex + 5, ey - 5); g.lineTo(ex + 5, ey + 2);
+    }
+    g.stroke();
+    // ↻ تكبير وتدوير
+    const [rx, ry] = hd.btn.rs;
+    disc(hd.btn.rs, '#2a2a2a');
+    g.strokeStyle = '#fff';
+    g.beginPath();
+    g.arc(rx, ry, 5, -Math.PI * 0.1, Math.PI * 1.4);
+    g.stroke();
+    g.beginPath();
+    g.moveTo(rx + 5, ry - 4); g.lineTo(rx + 5, ry + 1); g.lineTo(rx + 1, ry - 1);
+    g.stroke();
+    // ⇋ قلب
+    const [fx, fy] = hd.btn.flip;
+    disc(hd.btn.flip, '#2a2a2a');
+    g.beginPath();
+    g.moveTo(fx, fy - 6); g.lineTo(fx, fy + 6);
+    g.moveTo(fx - 2, fy - 4); g.lineTo(fx - 6, fy + 4); g.lineTo(fx - 2, fy + 4); g.closePath();
+    g.moveTo(fx + 2, fy - 4); g.lineTo(fx + 6, fy + 4); g.lineTo(fx + 2, fy + 4); g.closePath();
+    g.stroke();
   }
 }
 

@@ -171,7 +171,7 @@ export function buildShell(app, parts) {
     app.emit('props-refresh');
     app.emit('review');
     history.pushState({ iso: true }, '');
-    requestAnimationFrame(() => app.viewport.fit());
+    // مساحة العمل ثابتة: لا يتغير حجمها ولا تكبيرها عند فتح الأداة
     if (it.start) await it.start(app);
     if (!app.iso || app.iso.item !== it) return;
     const ghost = app.iso.layerId ? [{ icon: 'layers', label: 'البقية', slider: { min: 0, max: 100, unit: '٪', hist: false, get: () => fade, set: (a, v) => { fade = v; if (a.iso) { a.iso.alpha = v / 100; a.requestRender(); } } } }] : [];
@@ -190,7 +190,6 @@ export function buildShell(app, parts) {
     app.emit('review');
     app.emit('props-refresh');
     app.requestRender();
-    requestAnimationFrame(() => app.viewport.fit());
     if (history.state?.iso) {
       skipPop = true;
       history.back();
@@ -226,7 +225,6 @@ export function buildShell(app, parts) {
       app.setTool('move');
       app.emit('props-refresh');
       app.requestRender();
-      requestAnimationFrame(() => app.viewport.fit());
     } else exitIso();
   }
   function isoToggleHand() {
@@ -378,6 +376,7 @@ export function buildShell(app, parts) {
     popMenu(x, y, [
       { icon: 'imagePlus', label: 'صورة', testid: 'add-image', run: () => app.actions.get('home.add').run() },
       { icon: 'type', label: 'نص', testid: 'add-text', run: () => app.newText?.() },
+      { icon: 'sticker', label: 'ملصق', testid: 'add-sticker', run: () => app.runItem('images', 'sticker') },
       { icon: 'library', label: 'عناصر', testid: 'add-lib', run: () => app.showPanel('library') },
       { icon: 'fileInput', label: 'برامجي', testid: 'add-apps', run: () => app.actions.get('home.fromapps').run() }
     ], { testid: 'add-menu' });

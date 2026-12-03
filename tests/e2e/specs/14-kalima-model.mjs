@@ -199,7 +199,10 @@ export const tests = {
     await ta.fill('سلام عليكم');
     await shot('40-textwin');
     await page.getByTestId('textwin-ok').click();
-    await page.waitForTimeout(200);
+    // بعد ✓ تُفتح صفحة النص، و✓ فيها تعيد إلى الشاشة الرئيسية
+    await page.waitForSelector('body.iso');
+    await page.getByTestId('iso-ok').click();
+    await page.waitForFunction(() => !document.body.classList.contains('iso'));
     assert.equal(await page.evaluate(() => window.__app.selected.text.value), 'سلام عليكم');
     // ✕ في نافذة جديدة تحذف النص الجديد
     const n = await layers(page);
@@ -228,3 +231,88 @@ export const tests = {
     assert.equal(await page.evaluate(() => window.__app.selected.text.color), c1, '✓ اعتمد اللون');
   }
 };
+
+// أسلوب VivaVideo (رسالة 2026-12-03): مساحة عمل ثابتة، وصفحة لكل أداة، وملصقات، وأزرار على إطار الطبقة
+Object.assign(tests, {
+  async 'مساحة العمل لا يتغير حجمها بين الشاشة الرئيسية وصفحات الأدوات'({ page, assert, fixture, shot }) {
+    await page.evaluate(() => window.__app.hideHome());
+    await importVia(page, [await fixture('sky', 900, 600), await fixture('subject', 300, 300)]);
+    const box = async () => { const b = await viewBox(page); return [b.x, b.y, b.width, b.height].map(Math.round).join(','); };
+    const z = () => page.evaluate(() => [window.__app.viewport.zoom, window.__app.viewport.tx, window.__app.viewport.ty].map((v) => v.toFixed(3)).join());
+    const b0 = await box();
+    const z0 = await z();
+    for (const [tab, item] of [['adjust', 'brightness'], ['text', 'write'], ['fx', 'dropShadow'], ['images', 'sticker'], ['select', 'brush']]) {
+      await page.evaluate(() => { const a = window.__app; a.select(a.imageLayers().find((l) => !l.text && a.imageLayers().indexOf(l) > 0)?.id || a.imageLayers().at(-1).id); });
+      await enterTool(page, tab, item);
+      if (await page.locator('[data-testid=textwin]').count()) await page.getByTestId('textwin-ok').click();
+      // كل أوامر الأداة: المنزلق أو الألوان أو الشبكة لا تغيّر المساحة
+      const n = await page.locator('.isodock .cmdrow .btn').count();
+      for (let i = 0; i < n; i++) {
+        const b = page.locator('.isodock .cmdrow .btn').nth(i);
+        if (await b.evaluate((e) => e.classList.contains('ghostcmd'))) continue;
+        const lbl = await b.getAttribute('title');
+        if (['جديد', 'تعديل', 'خط', 'عنصر', 'خلفية', 'إيقاف', 'عريض', 'ظل', 'قناع', 'محو'].includes(lbl)) continue;
+        await b.click();
+        await page.waitForTimeout(120);
+        if (await page.locator('.mback').count()) { await page.keyboard.press('Escape'); await page.locator('.mback .btn').first().click().catch(() => {}); }
+        assert.equal(await box(), b0, `${tab}/${item} «${lbl}» غيّر مساحة العمل`);
+      }
+      assert.equal(await z(), z0, `${tab}/${item}: تغيّر التكبير`);
+      await uiRules(page, assert, `صفحة ${item}`);
+      await leaveIso(page);
+      assert.equal(await box(), b0, 'بعد الخروج');
+    }
+  },
+
+  async 'صفحة الملصقات: لمسة تضيف، و✕ على الإطار يحذف، و↻ يكبّر ويدير'({ page, assert, fixture, shot }) {
+    await page.evaluate(() => window.__app.hideHome());
+    await importVia(page, [await fixture('sky', 900, 600)]);
+    const n0 = await layers(page);
+    await enterTool(page, 'images', 'sticker');
+    await page.locator('[data-testid=stk]').first().click();
+    await page.locator('[data-testid=stk]').nth(5).click();
+    assert.equal(await layers(page), n0 + 2, 'أُضيف ملصقان');
+    await uiRules(page, assert, 'صفحة الملصقات');
+    await shot('50-stickers');
+    // ↻: سحبة واحدة تكبّر وتدير
+    const btn = (k) => page.evaluate((k) => { const a = window.__app; const r = a.viewport.canvas.getBoundingClientRect(); const p = a.tools.move.handles(a.selected, a.viewport).btn[k]; return [r.left + p[0], r.top + p[1]]; }, k);
+    const s0 = await page.evaluate(() => [window.__app.selected.sx, window.__app.selected.rot]);
+    const [rx, ry] = await btn('rs');
+    const [cx, cy] = await page.evaluate(() => { const a = window.__app; const r = a.viewport.canvas.getBoundingClientRect(); const [x, y] = a.viewport.toScreen(a.selected.x, a.selected.y); return [r.left + x, r.top + y]; });
+    await page.mouse.move(rx, ry);
+    await page.mouse.down();
+    await page.mouse.move(cx + (rx - cx) * 1.8 + (ry - cy) * 0.4, cy + (ry - cy) * 1.8 - (rx - cx) * 0.4, { steps: 6 });
+    await page.mouse.up();
+    const s1 = await page.evaluate(() => [window.__app.selected.sx, window.__app.selected.rot]);
+    assert.ok(s1[0] > s0[0] * 1.3 && Math.abs(s1[1] - s0[1]) > 0.05, `↻ كبّر وأدار: ${s0} ← ${s1}`);
+    // ✕ يحذف
+    const [dx, dy] = await btn('del');
+    await page.mouse.click(dx, dy);
+    await page.waitForTimeout(150);
+    assert.equal(await layers(page), n0 + 1, '✕ حذف الملصق');
+    await page.getByTestId('iso-ok').click();
+    await page.waitForFunction(() => !document.body.classList.contains('iso'));
+    assert.equal(await layers(page), n0 + 1, '✓ أبقى الملصق');
+  },
+
+  async 'صفحة النص: نص جديد ثم كل إعداداته في صفحة واحدة'({ page, assert, fixture, shot }) {
+    await page.evaluate(() => window.__app.hideHome());
+    await importVia(page, [await fixture('sky', 900, 600)]);
+    await page.getByTestId('ls-add').click();
+    await page.getByTestId('add-text').click();
+    await page.getByTestId('textwin-input').fill('مرحبا');
+    await page.getByTestId('textwin-ok').click();
+    // بعد ✓ تُفتح صفحة النص بإعداداته وحدها
+    await page.waitForSelector('body.iso .isodock .cmdrow');
+    const titles = await page.locator('.isodock .cmdrow .btn').evaluateAll((bs) => bs.map((b) => b.title));
+    for (const t of ['جديد', 'تعديل', 'خط', 'حجم', 'لون', 'حدود', 'محاذاة', 'عريض', 'ظل']) assert.ok(titles.includes(t), 'أمر ' + t);
+    await page.locator('.isodock .cmdrow .btn[title=حجم]').click();
+    await page.getByTestId('cmd-slider').fill('200');
+    await page.getByTestId('cmd-slider').dispatchEvent('change');
+    assert.equal(await page.evaluate(() => window.__app.selected.text.size), 200);
+    await shot('51-text-page');
+    await page.getByTestId('iso-ok').click();
+    await page.waitForFunction(() => !document.body.classList.contains('iso'));
+    assert.equal(await page.evaluate(() => window.__app.selected.text.value), 'مرحبا');
+  }
+});
