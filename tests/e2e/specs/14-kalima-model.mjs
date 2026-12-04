@@ -316,3 +316,42 @@ Object.assign(tests, {
     assert.equal(await page.evaluate(() => window.__app.selected.text.value), 'مرحبا');
   }
 });
+
+// خطأ أبلغ عنه علي (2026-12-04): منزلقات المؤثرات كانت تكتب البرنامج كله مكان القيمة،
+// فيتعطل الرسم والحفظ برسائل «Converting circular structure» و«reading 'width'» المتكررة
+Object.assign(tests, {
+  async 'منزلقات وألوان المؤثرات تكتب أرقامًا وألوانًا، والحفظ يعمل'({ page, assert, fixture }) {
+    await page.evaluate(() => window.__app.hideHome());
+    await importVia(page, [await fixture('sky', 600, 400)]);
+    for (const id of ['blending', 'dropShadow', 'colorOverlay', 'stroke', 'outerGlow', 'bevel']) {
+      await enterTool(page, 'fx', id);
+      const n = await page.locator('.isodock .cmdrow > .btn').count();
+      for (let k = 0; k < n; k++) {
+        const b = page.locator('.isodock .cmdrow > .btn').nth(k);
+        if (['البقية', 'إيقاف'].includes(await b.getAttribute('aria-label'))) continue;
+        await b.click();
+        await page.waitForTimeout(80);
+        await page.evaluate(() => {
+          for (const inp of document.querySelectorAll('.isodock input[type=range]')) {
+            inp.value = String(Math.round((+inp.min + +inp.max) / 2) + 1);
+            inp.dispatchEvent(new Event('input', { bubbles: true }));
+            inp.dispatchEvent(new Event('change', { bubbles: true }));
+          }
+        });
+        if (await page.getByTestId('panel-done').count()) await page.getByTestId('panel-done').click();
+      }
+      await page.getByTestId('iso-ok').click();
+      await page.waitForTimeout(150);
+    }
+    const bad = await page.evaluate(() => {
+      const l = window.__app.imageLayers()[0];
+      const out = [];
+      if (!Number.isFinite(l.opacity)) out.push('opacity');
+      for (const [id, e] of Object.entries(l.style.effects)) for (const [k, v] of Object.entries(e)) if (v && typeof v === 'object' && !Array.isArray(v) && !(v instanceof HTMLCanvasElement)) out.push(id + '.' + k);
+      return out;
+    });
+    assert.deepEqual(bad, [], 'قيم ليست أرقامًا: ' + bad.join('، '));
+    await page.evaluate(() => window.__app.saveNow());
+    assert.equal(await page.locator('.toast').filter({ hasText: /تعذّر|circular|width/ }).count(), 0, 'رسالة خطأ ظاهرة');
+  }
+});

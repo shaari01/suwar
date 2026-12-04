@@ -19,7 +19,34 @@ function styleKey(r, l, lc, scale) {
   const px = l.type === 'group' ? 'g' + Math.random() : r.layerKey(l) + [l.x, l.y, l.sx, l.sy, l.rot].join(',');
   return st + '|' + px + '|' + lc.width + 'x' + lc.height + '|' + scale;
 }
-styleRenderer.applies = (l) => hasStyle(l);
+/** يصلح قيمًا تالفة (كائن أو NaN مكان رقم أو لون) كتبها خطأ سابق في أوامر المؤثرات، فلا يتعطل الرسم ولا الحفظ */
+const prim = (v) => v == null || typeof v !== 'object' || Array.isArray(v) || v instanceof HTMLCanvasElement;
+export function repairStyle(l) {
+  if (!Number.isFinite(l.opacity)) l.opacity = 1;
+  if (typeof l.blend !== 'string' && l.blend != null) l.blend = 'normal';
+  const s = l.style;
+  if (!s || typeof s !== 'object') return;
+  const ds = defaultStyle();
+  if (!Number.isFinite(s.fill)) s.fill = 100;
+  if (!s.blendIf || typeof s.blendIf !== 'object') s.blendIf = ds.blendIf;
+  for (const k in ds.blendIf) if (!Number.isFinite(s.blendIf[k])) s.blendIf[k] = ds.blendIf[k];
+  if (!s.effects || typeof s.effects !== 'object') s.effects = {};
+  for (const id in s.effects) {
+    const e = s.effects[id];
+    if (!e || typeof e !== 'object') { delete s.effects[id]; continue; }
+    const d = defaultEffect(id);
+    for (const k in e) {
+      if (!(k in d) || d[k] === null) continue;
+      const v = e[k];
+      const bad = typeof d[k] === 'number' ? !Number.isFinite(v) : typeof d[k] === 'string' || typeof d[k] === 'boolean' ? typeof v !== typeof d[k] : !prim(v);
+      if (bad) e[k] = d[k];
+    }
+  }
+}
+styleRenderer.applies = (l) => {
+  if (l?.style) repairStyle(l);
+  return hasStyle(l);
+};
 styleRenderer.draw = (r, g, l, lc, backdrop, scale) => {
   const key = styleKey(r, l, lc, scale);
   let c = cache.get(l.id);
@@ -349,7 +376,8 @@ export function fxCmds(app, id) {
       if (id === 'general' && key === 'opacity') return Math.round(L().opacity * 100);
       return getP(t, key);
     };
-    const set = (v) => {
+    // الأوامر تنادي set(app, v): الوسيط الأول هو البرنامج لا القيمة
+    const set = (a, v) => {
       const t = target(o);
       if (!t) return;
       if (id === 'general' && key === 'opacity') L().opacity = v / 100;
@@ -358,7 +386,7 @@ export function fxCmds(app, id) {
     if (type === 'range') cmds.push({ icon: ic, label: word, slider: { min: o.min, max: o.max, unit: o.unit || '', get, set } });
     else if (type === 'color') cmds.push({ icon: ic, label: word, color: { get, set } });
     else if (type === 'select') cmds.push({ icon: ic, label: word, choice: { options: o.options, get, set } });
-    else if (type === 'toggle') cmds.push({ icon: ic, label: word, run: () => { app.checkpoint(label); set(!get()); app.changed(); }, on: () => !!get() });
+    else if (type === 'toggle') cmds.push({ icon: ic, label: word, run: () => { app.checkpoint(label); set(app, !get()); app.changed(); }, on: () => !!get() });
     else if (type === 'stops') cmds.push({ icon: ic, label: word, panel: () => { const t = target(o); return t ? stopsField(t, key, changed) : null; } });
     else if (type === 'pattern') cmds.push({ icon: ic, label: word, panel: () => { const t = target(o); return t ? patternField(t, changed) : null; } });
   }

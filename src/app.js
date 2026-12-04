@@ -247,7 +247,7 @@ export class App extends Emitter {
     this.emit('saving', true);
     try {
       const comp = this.comp || this.renderNow();
-      await saveProject(this.doc, thumbnail(comp, 320));
+      await saveProject(this.doc, comp?.width ? thumbnail(comp, 320) : null);
       await setSetting('lastProject', this.doc.id);
       this.lastSaved = Date.now();
       this.dirty = false;
