@@ -115,7 +115,8 @@ export function slider({ label, min = 0, max = 100, step = 1, value = 0, onInput
   };
   const pm = (dir, ic, lbl) => h('button', { type: 'button', class: 'sl-pm', 'aria-label': lbl, tabindex: -1, onclick: (e) => { e.preventDefault(); nudge(dir); } }, icon(ic, 16));
   const track = h('div', { class: 'sl-track' }, pm(-1, 'minus', 'إنقاص'), h('div', { class: 'sl-mid' }, inp, pad), pm(1, 'plus', 'زيادة'));
-  const wrap = h('div', { class: 'slider' }, h('span', { class: 'slbl' }, label), out, track);
+  const wrap = h('div', { class: 'slider' + (+min < 0 && +max > 0 ? ' bipolar' : '') }, h('span', { class: 'slbl' }, label), out, track);
+  if (+min < 0 && +max > 0) wrap.style.setProperty('--z', `${(-min / (max - min)) * 100}%`);
   wrap.set = (v) => {
     inp.value = v;
     out.textContent = fmt ? fmt(v) : v + unit;
@@ -289,7 +290,8 @@ export function colorInput(value, onChange, { onInput, testid } = {}) {
     const hl = Math.min(70, Math.max(35, L));
     bars.h.track.style.background = `linear-gradient(to right, ${[0, 60, 120, 180, 240, HUE_MAX].map((x) => `hsl(${x} ${hs}% ${hl}%)`).join(',')})`;
     bars.s.track.style.background = `linear-gradient(to right, hsl(${H} 0% ${L}%), hsl(${H} 100% ${L}%))`;
-    bars.l.track.style.background = `linear-gradient(to right, hsl(${H} ${S}% 100%), hsl(${H} ${S}% 50%), hsl(${H} ${S}% 0%))`;
+    // الإضاءة (4 ديسمبر): من الأبيض إلى اللون إلى الأسود
+    bars.l.track.style.background = `linear-gradient(to right, #ffffff, ${hslToHex(H, S, 50)}, #000000)`;
     bars.h.knob.style.left = `${(H / HUE_MAX) * 100}%`;
     bars.s.knob.style.left = `${S}%`;
     bars.l.knob.style.left = `${100 - L}%`;

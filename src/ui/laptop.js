@@ -21,13 +21,11 @@ export function buildCommands(app) {
   // مفاتيح أدوات Photoshop المعتادة
   const setKey = (id, key) => cmds.has(id) && (cmds.get(id).key = key);
   setKey('select.shape', 'M');
-  setKey('select.lasso', 'L');
+  setKey('select.magnetic', 'L');
   setKey('select.click', 'W');
-  setKey('select.brush', 'B');
   setKey('repair.spot', 'J');
   setKey('repair.clone', 'S');
   setKey('text.write', 'T');
-  setKey('transform.free', 'Ctrl+T');
   setKey('transform.crop', 'C');
   setKey('adjust.levels', 'Ctrl+L');
   setKey('adjust.curves', 'Ctrl+M');

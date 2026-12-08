@@ -6,7 +6,7 @@ export const tests = {
   async 'اللابتوب: كل التبويبات ظاهرة بأيقوناتها والأدوات بجانب العمل'({ page, assert, fixture, shot }) {
     assert.equal(await page.evaluate(() => document.body.dataset.ui), 'laptop');
     await importVia(page, [await fixture('sky', 900, 600)]);
-    for (const id of ['images', 'select', 'adjust', 'transform', 'fx', 'harmony', 'repair', 'text']) {
+    for (const id of ['select', 'adjust', 'transform', 'fx', 'harmony', 'repair', 'text']) {
       const t = page.getByTestId('mtab-' + id);
       assert.ok(await t.isVisible(), 'تبويب ' + id);
       const r = await t.boundingBox();
@@ -122,7 +122,7 @@ Object.assign(tests, {
     await page.keyboard.press('m');
     assert.equal(await page.evaluate(() => [__app.toolName, __app.tool.mode].join()), 'cut,rect', 'M تحديد مستطيل');
     await page.keyboard.press('l');
-    assert.equal(await page.evaluate(() => __app.tool.mode), 'lasso', 'L لاسو');
+    assert.equal(await page.evaluate(() => __app.tool.mode), 'magnetic', 'L مغناطيسي');
     await page.keyboard.press('v');
     assert.equal(await page.evaluate(() => __app.toolName), 'move');
     await page.keyboard.press('Control+l');

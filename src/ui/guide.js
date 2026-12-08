@@ -17,7 +17,7 @@ export const GUIDE_INTRO = [
 /** بيانات الدليل: [{ id, label, icon, items: [{ label, tip, key, icon }] }] */
 export function guideData(app) {
   const cmds = app.commands?.();
-  return app.tabs.map((t) => ({
+  return app.tabs.filter((t) => !t.hidden).map((t) => ({
     id: t.id,
     label: t.label,
     icon: t.icon,

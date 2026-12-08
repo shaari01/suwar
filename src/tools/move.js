@@ -1,6 +1,5 @@
 // أداة النقل والتحجيم والتدوير
 import { layerCorners, layerMatrix, invertMatrix, applyMatrix, allLayers } from '../core/doc.js';
-import { deleteLayer, duplicateLayer } from '../core/ops.js';
 
 const HANDLE = 22; // نصف قطر مقبض اللمس بالبكسل على الشاشة
 
@@ -45,8 +44,9 @@ export class MoveTool {
       return [p[0] + (dx / d) * 6, p[1] + (dy / d) * 6];
     };
     const [tl, tr, br, bl] = pts.map(out);
-    // في الواجهة العربية: ✕ أعلى اليمين، و✎ أعلى اليسار، و↻ أسفل اليسار، و⇋ أسفل اليمين
-    return { corners: pts, center: [cx, cy], btn: { del: tr, edit: tl, rs: bl, flip: br } };
+    // 8 ديسمبر: \ / المنظور أعلى اليمين (بدل ✕)، و✎ للنص أو ⇵ قلب رأسي للصورة (بدل التكرار) أعلى اليسار،
+    // و↻ أسفل اليسار، و⇋ قلب أفقي أسفل اليمين
+    return { corners: pts, center: [cx, cy], btn: { persp: tr, edit: tl, rs: bl, flip: br } };
   }
 
   down(e) {
@@ -56,15 +56,17 @@ export class MoveTool {
     if (sel && sel.type === 'image' && !sel.locked) {
       const hd = this.handles(sel, vp);
       const near = (p) => Math.hypot(e.sx - p[0], e.sy - p[1]) < HANDLE;
-      if (near(hd.btn.del)) {
+      if (near(hd.btn.persp)) {
+        // صفحة المنظور: الزوايا والحدود تُسحب فتبدو الطبقة على الأرض أو على جدار جانبي
         this.drag = null;
-        deleteLayer(app, sel.id);
+        if (app.iso) app.isoOk?.();
+        app.runItem?.('transform', 'persp');
         return;
       }
       if (near(hd.btn.edit)) {
         this.drag = null;
         if (sel.text && app.editText) app.editText(sel);
-        else duplicateLayer(app);
+        else app.edit('قلب رأسي', () => (sel.sy = -sel.sy));
         return;
       }
       if (near(hd.btn.flip)) {
@@ -183,13 +185,14 @@ export class MoveTool {
     };
     g.lineCap = 'round';
     g.lineJoin = 'round';
-    // ✕ حذف
-    const [dx, dy] = hd.btn.del;
-    disc(hd.btn.del, '#e5484d');
+    // \ / المنظور
+    const [dx, dy] = hd.btn.persp;
+    disc(hd.btn.persp, '#2a2a2a');
     g.lineWidth = 2;
+    g.strokeStyle = '#fff';
     g.beginPath();
-    g.moveTo(dx - 4, dy - 4); g.lineTo(dx + 4, dy + 4);
-    g.moveTo(dx + 4, dy - 4); g.lineTo(dx - 4, dy + 4);
+    g.moveTo(dx - 2, dy - 5); g.lineTo(dx - 6, dy + 5);
+    g.moveTo(dx + 2, dy - 5); g.lineTo(dx + 6, dy + 5);
     g.stroke();
     // ✎ تعديل النص، أو ⧉ تكرار
     const [ex, ey] = hd.btn.edit;
@@ -201,8 +204,10 @@ export class MoveTool {
       g.moveTo(ex - 4, ey + 4); g.lineTo(ex + 4, ey - 4);
       g.moveTo(ex - 5, ey + 5); g.lineTo(ex - 2, ey + 5);
     } else {
-      g.rect(ex - 5, ey - 2, 7, 7);
-      g.moveTo(ex - 2, ey - 5); g.lineTo(ex + 5, ey - 5); g.lineTo(ex + 5, ey + 2);
+      // ⇵ قلب رأسي
+      g.moveTo(ex - 6, ey); g.lineTo(ex + 6, ey);
+      g.moveTo(ex - 4, ey - 2); g.lineTo(ex + 4, ey - 6); g.lineTo(ex + 4, ey - 2); g.closePath();
+      g.moveTo(ex - 4, ey + 2); g.lineTo(ex + 4, ey + 6); g.lineTo(ex + 4, ey + 2); g.closePath();
     }
     g.stroke();
     // ↻ تكبير وتدوير

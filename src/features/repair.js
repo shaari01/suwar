@@ -21,7 +21,7 @@ export default {
           iconBtn('heal', 'إصلاحات محفوظة فوق الأصل', () => app.setTool('retouch')),
           iconBtn('reset', 'مسح الإصلاحات', () => app.edit('مسح الإصلاحات', () => (l.retouch = null)))) : null,
         l.warp ? h('div', { class: 'row-btns' },
-          iconBtn('spline', l.warp.kind === 'perspective' ? 'منظور مطبّق' : `دبابيس: ${l.warp.pins.length}`, () => app.setTool('warp')),
+          iconBtn('spline', l.warp.kind === 'puppet' ? `دبابيس: ${l.warp.pins?.length || 0}` : 'تشويه مطبّق', () => app.setTool('warp')),
           iconBtn('reset', 'إلغاء التشويه', () => app.edit('إلغاء التشويه', () => (l.warp = null)))) : null,
         h('p', { class: 'hint' }, 'الأصل محفوظ: الإصلاحات طبقة فوقه، والتشويه يُحسب عند العرض.'))
     });

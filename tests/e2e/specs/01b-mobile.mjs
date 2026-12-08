@@ -39,7 +39,7 @@ export const tests = {
     assert.ok(strip.y + strip.height <= tabs.y + 1, 'شريط الطبقات فوق التبويبات');
     assert.ok(rail.y + rail.height <= strip.y + 1, 'الأدوات فوق شريط الطبقات');
     assert.ok(view.y + view.height <= rail.y + 1 && view.height > 380, 'مساحة العمل فوقها وكبيرة: ' + view.height);
-    for (const id of ['images', 'select', 'adjust', 'transform', 'fx', 'harmony', 'repair', 'text']) {
+    for (const id of ['select', 'adjust', 'transform', 'fx', 'harmony', 'repair', 'text']) {
       const b = await page.getByTestId('mtab-' + id).boundingBox();
       assert.ok(b && b.height <= 36 && b.width <= 36, 'تبويب مدمج ' + id + ' ' + JSON.stringify(b));
     }
@@ -48,7 +48,7 @@ export const tests = {
     assert.equal(overflow, false, 'لا تمرير أفقي');
     // التبديل بين التبويبات يغيّر أدوات الشريط
     await page.getByTestId('mtab-select').tap();
-    assert.ok(await page.getByTestId('ti-brush').isVisible(), 'أدوات التحديد ظهرت');
+    assert.ok(await page.getByTestId('ti-shape').isVisible(), 'أدوات التحديد ظهرت');
     await shot('mobile-v2');
     // لمسة على الطبقة المحددة تفتح قائمتها: تكرار
     await page.evaluate(() => __app.select(__app.imageLayers()[0].id));
@@ -105,7 +105,7 @@ export const tests = {
       await page.mouse.up();
       await page.waitForTimeout(300);
     };
-    await page.getByTestId('ti-brush').tap();
+    await page.getByTestId('ti-shape').tap();
     await page.getByTestId('isobar').waitFor();
     assert.equal(await page.getByTestId('maintabs').isVisible(), false, 'التبويبات مخفية في العزل');
     assert.ok(await page.getByTestId('iso-ok').isVisible());
@@ -123,7 +123,7 @@ export const tests = {
     assert.equal(await page.evaluate(() => !!__app.iso), false);
     assert.ok(await page.getByTestId('maintabs').isVisible());
     // ✓ يعتمد
-    await page.getByTestId('ti-brush').tap();
+    await page.getByTestId('ti-shape').tap();
     await draw();
     await page.getByTestId('iso-ok').tap();
     await page.waitForTimeout(200);
@@ -131,7 +131,7 @@ export const tests = {
     assert.equal(await page.evaluate(() => !!__app.iso), false);
     // زر الرجوع في أندرويد = ✕
     const n1 = await page.evaluate(() => __app.history.undoStack.length);
-    await page.getByTestId('ti-brush').tap();
+    await page.getByTestId('ti-shape').tap();
     await draw();
     await page.goBack();
     await page.getByTestId('confirm-ok').waitFor();

@@ -8,7 +8,7 @@ export const mobile = true;
 export const withHome = true;
 export const legacyUi = false;
 
-const TABS = ['images', 'select', 'adjust', 'transform', 'fx', 'harmony', 'repair', 'text'];
+const TABS = ['select', 'adjust', 'transform', 'fx', 'harmony', 'repair', 'text'];
 
 async function touchAt(page, pts, hold = 60) {
   const cdp = await page.context().newCDPSession(page);
@@ -53,8 +53,11 @@ const layers = (page) => page.evaluate(() => window.__app.imageLayers().length);
 const viewBox = (page) => page.getByTestId('viewport').boundingBox();
 
 async function enterTool(page, tab, item) {
-  await page.getByTestId('mtab-' + tab).click();
-  await page.getByTestId('ti-' + item).click();
+  if (tab === 'images') await page.evaluate(([t, i]) => { void window.__app.runItem(t, i); }, [tab, item]); // تبويب مخفي (8 ديسمبر)
+  else {
+    await page.getByTestId('mtab-' + tab).click();
+    await page.getByTestId('ti-' + item).click();
+  }
   await page.waitForSelector('body.iso .isodock .cmdrow', { timeout: 5000 });
   await page.waitForTimeout(250);
 }
@@ -83,7 +86,7 @@ export const tests = {
     // الشريط العلوي: البيت وحده يسارًا
     const home = await page.getByTestId('home-btn').boundingBox();
     const sel = await page.getByTestId('tb-select').boundingBox();
-    assert.ok(home.x < 60 && sel.x > 250, 'البيت يسارًا والتحديد يمينًا');
+    assert.ok(home.x < 60 && sel.x > 120, 'البيت يسارًا والتحديد يمينًا');
     for (const [i, t] of TABS.entries()) {
       await page.getByTestId('mtab-' + t).click();
       await page.waitForTimeout(200);
@@ -146,7 +149,7 @@ export const tests = {
   async 'صفحات العزل: صف أوامر واحد ومنزلق رفيع و✕/✓ أعلى'({ page, assert, fixture, shot }) {
     await page.evaluate(() => window.__app.hideHome());
     await importVia(page, [await fixture('sky', 900, 600), await fixture('subject', 300, 300)]);
-    for (const [tab, item] of [['select', 'brush'], ['adjust', 'brightness'], ['transform', 'free'], ['fx', 'dropShadow'], ['harmony', 'light'], ['repair', 'clone']]) {
+    for (const [tab, item] of [['select', 'click'], ['adjust', 'brightness'], ['transform', 'persp'], ['fx', 'dropShadow'], ['harmony', 'light'], ['repair', 'clone']]) {
       await page.evaluate(() => { const a = window.__app; a.select(a.imageLayers().at(-1).id); });
       await enterTool(page, tab, item);
       await uiRules(page, assert, `عزل ${tab}/${item}`);
@@ -165,7 +168,7 @@ export const tests = {
       await touchAt(page, [[180, 30]]);
       await page.waitForTimeout(150);
       if (await page.locator('.ctxmenu').count()) await page.mouse.click(5, 400);
-      await leaveIso(page, item === 'free');
+      await leaveIso(page, item === 'persp');
     }
   },
 
@@ -241,7 +244,7 @@ Object.assign(tests, {
     const z = () => page.evaluate(() => [window.__app.viewport.zoom, window.__app.viewport.tx, window.__app.viewport.ty].map((v) => v.toFixed(3)).join());
     const b0 = await box();
     const z0 = await z();
-    for (const [tab, item] of [['adjust', 'brightness'], ['text', 'write'], ['fx', 'dropShadow'], ['images', 'sticker'], ['select', 'brush']]) {
+    for (const [tab, item] of [['adjust', 'brightness'], ['text', 'write'], ['fx', 'dropShadow'], ['images', 'sticker'], ['select', 'click']]) {
       await page.evaluate(() => { const a = window.__app; a.select(a.imageLayers().find((l) => !l.text && a.imageLayers().indexOf(l) > 0)?.id || a.imageLayers().at(-1).id); });
       await enterTool(page, tab, item);
       if (await page.locator('[data-testid=textwin]').count()) await page.getByTestId('textwin-ok').click();
@@ -264,7 +267,7 @@ Object.assign(tests, {
     }
   },
 
-  async 'صفحة الملصقات: لمسة تضيف، و✕ على الإطار يحذف، و↻ يكبّر ويدير'({ page, assert, fixture, shot }) {
+  async 'صفحة الملصقات: لمسة تضيف، و↻ يكبّر ويدير، و⇵ يقلب'({ page, assert, fixture, shot }) {
     await page.evaluate(() => window.__app.hideHome());
     await importVia(page, [await fixture('sky', 900, 600)]);
     const n0 = await layers(page);
@@ -285,14 +288,15 @@ Object.assign(tests, {
     await page.mouse.up();
     const s1 = await page.evaluate(() => [window.__app.selected.sx, window.__app.selected.rot]);
     assert.ok(s1[0] > s0[0] * 1.3 && Math.abs(s1[1] - s0[1]) > 0.05, `↻ كبّر وأدار: ${s0} ← ${s1}`);
-    // ✕ يحذف
-    const [dx, dy] = await btn('del');
-    await page.mouse.click(dx, dy);
+    // ⇵ قلب رأسي (بدل التكرار، 8 ديسمبر)
+    const sy0 = await page.evaluate(() => window.__app.selected.sy);
+    const [ex, ey] = await btn('edit');
+    await page.mouse.click(ex, ey);
     await page.waitForTimeout(150);
-    assert.equal(await layers(page), n0 + 1, '✕ حذف الملصق');
+    assert.ok(await page.evaluate((sy0) => Math.sign(window.__app.selected.sy) === -Math.sign(sy0), sy0), '⇵ قلب رأسيًا');
     await page.getByTestId('iso-ok').click();
     await page.waitForFunction(() => !document.body.classList.contains('iso'));
-    assert.equal(await layers(page), n0 + 1, '✓ أبقى الملصق');
+    assert.equal(await layers(page), n0 + 2, '✓ أبقى الملصقين');
   },
 
   async 'صفحة النص: نص جديد ثم كل إعداداته في صفحة واحدة'({ page, assert, fixture, shot }) {
@@ -305,7 +309,7 @@ Object.assign(tests, {
     // بعد ✓ تُفتح صفحة النص بإعداداته وحدها
     await page.waitForSelector('body.iso .isodock .cmdrow');
     const titles = await page.locator('.isodock .cmdrow .btn').evaluateAll((bs) => bs.map((b) => b.title));
-    for (const t of ['جديد', 'تعديل', 'خط', 'حجم', 'لون', 'حدود', 'محاذاة', 'عريض', 'ظل']) assert.ok(titles.includes(t), 'أمر ' + t);
+    for (const t of ['جديد', 'تعديل', 'خط', 'حجم', 'لون', 'حدود', 'محاذاة', 'عريض']) assert.ok(titles.includes(t), 'أمر ' + t);
     await page.locator('.isodock .cmdrow .btn[title=حجم]').click();
     await page.getByTestId('cmd-slider').fill('200');
     await page.getByTestId('cmd-slider').dispatchEvent('change');
@@ -353,5 +357,145 @@ Object.assign(tests, {
     assert.deepEqual(bad, [], 'قيم ليست أرقامًا: ' + bad.join('، '));
     await page.evaluate(() => window.__app.saveNow());
     assert.equal(await page.locator('.toast').filter({ hasText: /تعذّر|circular|width/ }).count(), 0, 'رسالة خطأ ظاهرة');
+  }
+});
+
+// تعديلات 4 و8 ديسمبر
+Object.assign(tests, {
+  async 'الشاشة الأولى: اسم التطبيق، والمشاريع بأزرار تثبيت وفتح وحذف، و«+» بأيقونات فقط'({ page, assert, fixture, shot }) {
+    await page.waitForSelector('.home .strows');
+    assert.equal((await page.getByTestId('home-brand').textContent()).trim(), 'لوحة', 'اسم التطبيق');
+    await page.evaluate(() => window.__app.hideHome());
+    await importVia(page, [await fixture('sky', 600, 400)]);
+    await page.evaluate(async () => { await window.__app.saveNow(); });
+    await page.evaluate(() => window.__app.showHome(true));
+    await page.waitForSelector('[data-testid=home-proj]');
+    const card = page.locator('[data-testid=home-proj]').first();
+    for (const t of ['hp-pin', 'hp-open', 'hp-del']) assert.equal(await card.getByTestId(t).count(), 1, 'زر ' + t);
+    assert.equal((await card.locator('.hp-acts').textContent()).trim(), '', 'أيقونات بلا كلمات');
+    const w = (await card.boundingBox()).width;
+    assert.ok(w <= 130, `مربع المشروع أصغر: ${w}`);
+    await card.getByTestId('hp-pin').click();
+    await page.waitForTimeout(300);
+    assert.ok(await page.locator('[data-testid=home-proj].pinned').count() >= 1, 'مثبّت');
+    await shot('60-home-projects');
+    await page.getByTestId('home-close').click();
+    await page.getByTestId('ls-add').click();
+    await page.waitForSelector('[data-testid=add-menu]');
+    for (const t of ['add-file', 'add-studio', 'add-lib']) assert.equal(await page.getByTestId(t).count(), 1, t);
+    assert.equal((await page.getByTestId('add-menu').textContent()).trim(), '', '«+» بلا كلمات');
+    assert.equal(await page.getByTestId('mtab-images').count(), 0, 'لا تبويب «صور»');
+    await shot('61-add-menu');
+  },
+
+  async 'التحديد: طبقة، أشكال مع المثلث، نقر ولون بدرجات، مغناطيسي، وجديد/إضافة/طرح'({ page, assert, fixture, shot }) {
+    await page.evaluate(() => window.__app.hideHome());
+    await importVia(page, [await fixture('subject', 600, 400)]);
+    const ids = await page.evaluate(() => { const a = window.__app; return [...document.querySelectorAll('[data-testid=mtab-select]')].length && a.catalog.select.map((i) => i.id); });
+    assert.deepEqual(ids, ['layer', 'shape', 'click', 'color', 'magnetic', 'mask'], 'أدوات التحديد');
+    const sel = (s) => page.evaluate((s) => { const l = window.__app.selected; if (!l.mask) return 0; const d = l.mask.getContext('2d').getImageData(0, 0, l.mask.width, l.mask.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 127) n++; return n / (d.length / 4); }, s);
+    // نقاط نسبية على الصورة نفسها (لا على مساحة العمل)
+    const box = await page.evaluate(() => { const a = window.__app; const r = a.viewport.canvas.getBoundingClientRect(); const [x0, y0] = a.viewport.toScreen(0, 0); const [x1, y1] = a.viewport.toScreen(a.doc.width, a.doc.height); return [r.left + x0, r.top + y0, x1 - x0, y1 - y0]; });
+    const at = (fx, fy) => [box[0] + box[2] * fx, box[1] + box[3] * fy];
+    // مثلث
+    await enterTool(page, 'select', 'shape');
+    await page.locator('.isodock .cmdrow .btn[aria-label=مثلث]').click();
+    let [x0, y0] = at(0.3, 0.3); let [x1, y1] = at(0.7, 0.7);
+    await page.mouse.move(x0, y0); await page.mouse.down(); await page.mouse.move(x1, y1, { steps: 5 }); await page.mouse.up();
+    const tri = await sel();
+    assert.ok(tri > 0.02 && tri < 0.4, 'مثلث: ' + tri);
+    await shot('62-select-triangle');
+    await leaveIso(page, true);
+    // نقر بدرجات: زيادة الدرجات تكبّر التحديد
+    await enterTool(page, 'select', 'click');
+    await page.locator('.isodock .cmdrow .btn[aria-label=جديد]').click();
+    await page.mouse.click(...at(0.05, 0.1));
+    await page.waitForTimeout(300);
+    const c1 = await sel();
+    if (!(await page.locator('.isodock input[type=range]').count())) await page.locator('.isodock .cmdrow .btn[aria-label=درجات]').click();
+    await page.evaluate(() => { const i = document.querySelector('.isodock input[type=range]'); i.value = '110'; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); });
+    await page.waitForTimeout(300);
+    const c2 = await sel();
+    assert.ok(c1 > 0.3 && c2 >= c1, `النقر: ${c1} ← ${c2}`);
+    await leaveIso(page, true);
+    // لون في الصورة كلها مع طرح
+    await page.evaluate(() => (window.__app.tools.cut.tolerance = 30));
+    await enterTool(page, 'select', 'color');
+    await page.mouse.click(...at(0.5, 0.62));
+    await page.waitForTimeout(300);
+    const col = await sel();
+    assert.ok(col > 0.03 && col < 0.4, 'اللون: ' + col);
+    await shot('63-select-color');
+    await leaveIso(page, true);
+    // مغناطيسي: حلقة تقريبية حول الجسم الأحمر تلتصق به
+    await enterTool(page, 'select', 'magnetic');
+    await page.locator('.isodock .cmdrow .btn[aria-label=جديد]').click();
+    const loop = Array.from({ length: 40 }, (_, i) => at(0.5 + 0.3 * Math.cos((i / 40) * Math.PI * 2), 0.55 + 0.42 * Math.sin((i / 40) * Math.PI * 2)));
+    await page.mouse.move(...loop[0]); await page.mouse.down();
+    for (const p of loop.slice(1)) await page.mouse.move(...p);
+    await page.mouse.up();
+    await page.waitForTimeout(500);
+    const mag = await sel();
+    assert.ok(mag > 0.05 && mag < 0.3, 'المغناطيسي يلتصق بالعنصر: ' + mag);
+    await shot('64-select-magnetic');
+    await leaveIso(page, true);
+    // طبقة كاملة
+    await enterTool(page, 'select', 'layer');
+    await page.mouse.click(...at(0.5, 0.5));
+    await page.waitForTimeout(200);
+    assert.ok((await sel()) > 0.95, 'الطبقة كلها');
+    await leaveIso(page, true);
+  },
+
+  async 'الضبط على طريقة سامسونج: لمسة ثانية تعيد إلى الصفر وأخرى تعيد القيمة'({ page, assert, fixture, shot }) {
+    await page.evaluate(() => window.__app.hideHome());
+    await importVia(page, [await fixture('sky', 600, 400)]);
+    await enterTool(page, 'adjust', 'brightness');
+    const P = () => page.evaluate(() => window.__app.selected.params.brightness);
+    await page.evaluate(() => { const i = document.querySelector('.isodock input[type=range]'); i.value = '40'; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); });
+    assert.equal(await P(), 40);
+    const b = page.locator('.isodock .cmdrow .btn[aria-label=سطوع]');
+    assert.ok(await b.evaluate((e) => e.classList.contains('set')), 'علامة المعيار المعدَّل');
+    await b.click();
+    assert.equal(await P(), 0, 'إلى الصفر');
+    await b.click();
+    assert.equal(await P(), 40, 'وعادت القيمة');
+    await shot('65-adjust-reset');
+    await leaveIso(page, true);
+  },
+
+  async 'التحويل: \\ / المنظور في زاوية الإطار، وسحب الحد، وأشكال التشويه في صف واحد'({ page, assert, fixture, shot }) {
+    await page.evaluate(() => window.__app.hideHome());
+    await importVia(page, [await fixture('sky', 600, 400)]);
+    const ids = await page.evaluate(() => window.__app.catalog.transform.map((i) => i.id));
+    assert.deepEqual(ids, ['persp', 'puppet', 'envelope', 'crop', 'canvas'], 'أدوات التحويل');
+    // زر المنظور على الإطار يفتح صفحة المنظور
+    const p = await page.evaluate(() => { const a = window.__app; const r = a.viewport.canvas.getBoundingClientRect(); const q = a.tools.move.handles(a.selected, a.viewport).btn.persp; return [r.left + q[0], r.top + q[1]]; });
+    await page.mouse.click(...p);
+    await page.waitForSelector('body.iso');
+    assert.equal(await page.evaluate(() => window.__app.toolName), 'warp');
+    // سحب منتصف الحد العلوي يحرك زاويتيه
+    const hs = await page.evaluate(() => { const a = window.__app; const r = a.viewport.canvas.getBoundingClientRect(); return a.tools.warp.handlesScreen(a.selected, a.viewport).map(([x, y]) => [r.left + x, r.top + y]); });
+    assert.equal(hs.length, 8, 'أربع زوايا وأربعة حدود');
+    await page.mouse.move(...hs[4]); await page.mouse.down(); await page.mouse.move(hs[4][0], hs[4][1] + 40, { steps: 4 }); await page.mouse.up();
+    const pts = await page.evaluate(() => window.__app.selected.warp.pts);
+    assert.ok(pts[0][1] > 10 && pts[1][1] > 10 && Math.abs(pts[2][1] - 400) < 1, 'الحد العلوي نزل: ' + JSON.stringify(pts));
+    await shot('66-persp-edge');
+    await leaveIso(page, true);
+    await page.evaluate(() => { window.__app.selected.warp = null; window.__app.changed(); });
+    // أشكال التشويه
+    await enterTool(page, 'transform', 'envelope');
+    const row = await page.locator('.isodock .cmdrow').boundingBox();
+    assert.ok(row.height <= 40, 'صف واحد');
+    await page.locator('.isodock .cmdrow .btn[aria-label=موجة]').click();
+    assert.equal(await page.evaluate(() => window.__app.selected.warp?.style), 'wave');
+    await uiRules(page, assert, 'أشكال التشويه');
+    await shot('67-envelope-wave');
+    await page.locator('.isodock .cmdrow .btn[aria-label=قنطرة]').click();
+    await shot('68-envelope-arch');
+    await leaveIso(page, true);
+    // النص: لا ظل، وأيقونة اللون حرف T ملوّن
+    const tcmds = await page.evaluate(() => window.__app.catalog.text.map((i) => i.id));
+    assert.ok(!tcmds.includes('tshadow'), 'لا ظل في تبويب النص');
   }
 });

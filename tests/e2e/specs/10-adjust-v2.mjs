@@ -64,18 +64,6 @@ export const tests = {
     await page.getByTestId('gm-add').click();
     assert.equal(await page.evaluate(() => __app.selected.params.stops.length), n0 + 1);
     await shot('adjust-v2');
-  },
-
-  async 'حذف الخلفية بضغطة من تبويب التحديد'({ page, assert, fixture }) {
-    await importVia(page, [await fixture('subject', 600, 600)]);
-    await page.getByTestId('mtab-select').click();
-    await page.getByTestId('ti-removebg').click();
-    await page.waitForFunction(() => __app.selected?.mask, null, { timeout: 60000 });
-    const a = await page.evaluate(() => {
-      const c = __app.renderer.processLayer(__app.selected).canvas;
-      const g = c.getContext('2d');
-      return [g.getImageData(10, 10, 1, 1).data[3], g.getImageData(300, 380, 1, 1).data[3]];
-    });
-    assert.ok(a[0] < 30 && a[1] > 200, 'الخلفية حُذفت والعنصر باقٍ ' + a);
   }
+  // «حذف الخلفية» أُزيل من تبويب التحديد بطلب علي (8 ديسمبر)
 };

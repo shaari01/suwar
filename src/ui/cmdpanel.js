@@ -69,10 +69,29 @@ export async function cmdPanel(app, it, { extra = [], compact = false } = {}) {
     if (el) opts.append(el);
     opts.hidden = !el;
   };
-  const sync = () => cmds.forEach((c, k) => row.children[k]?.classList.toggle('on', k === cur || !!c.on?.(app)));
+  const isSet = (c) => c.slider?.zero !== undefined && Math.abs(Number(c.slider.get(app)) - c.slider.zero) > 1e-6;
+  const sync = () => cmds.forEach((c, k) => {
+    const b = row.children[k];
+    if (!b) return;
+    b.classList.toggle('on', k === cur || !!c.on?.(app));
+    b.classList.toggle('set', isSet(c)); // نقطة صغيرة: المعيار مُعدَّل عن الأصل
+  });
+  opts.addEventListener('change', () => sync());
   const pick = async (i) => {
     const c = cmds[i];
     if (!c) return;
+    // على طريقة سامسونج: لمسة ثانية على المعيار المفتوح تعيده إلى الصفر (الأصل)، ولمسة أخرى تعيد قيمته، للمقارنة
+    if (c.slider?.zero !== undefined && cur === i && !opts.hidden) {
+      const v = Number(c.slider.get(app));
+      app.checkpoint(c.label);
+      if (Math.abs(v - c.slider.zero) > 1e-6) { c._saved = v; c.slider.set(app, c.slider.zero); }
+      else if (c._saved !== undefined) { c.slider.set(app, c._saved); c._saved = undefined; }
+      app.changed();
+      app.emit('props-refresh');
+      show(control(app, c));
+      sync();
+      return;
+    }
     const ctl = !!(c.slider || c.color || c.choice || c.el);
     if (ctl && cur === i && !opts.hidden) { cur = -1; show(null); sync(); return; }
     if (ctl) cur = i;
@@ -115,11 +134,12 @@ export function closeFloat() {
 }
 
 /** قائمة أوامر صغيرة قرب نقطة (القائمة السياقية): أيقونة + كلمة، ومعها الاختصار على اللابتوب */
-export function popMenu(x, y, items, { testid = 'ctxmenu', laptop = false } = {}) {
+export function popMenu(x, y, items, { testid = 'ctxmenu', laptop = false, icons = false } = {}) {
   closeMenu();
-  const m = h('div', { class: 'ctxmenu', role: 'menu', 'data-testid': testid },
-    items.filter(Boolean).map((it) => it === '-' ? h('hr') : h('button', { type: 'button', class: 'cmi', disabled: it.disabled, 'data-testid': it.testid, onclick: () => { closeMenu(); it.run(); } },
-      icon(it.icon, 18), h('span', {}, it.label), laptop && it.key ? h('kbd', {}, it.key) : null)));
+  // icons: صف أيقونات فقط بلا كلمات (قائمة «+»)
+  const m = h('div', { class: 'ctxmenu' + (icons ? ' iconrow' : ''), role: 'menu', 'data-testid': testid },
+    items.filter(Boolean).map((it) => it === '-' ? h('hr') : h('button', { type: 'button', class: 'cmi', disabled: it.disabled, 'data-testid': it.testid, title: it.label, 'aria-label': it.label, onclick: () => { closeMenu(); it.run(); } },
+      icon(it.icon, icons ? 20 : 18), icons ? null : h('span', {}, it.label), laptop && it.key ? h('kbd', {}, it.key) : null)));
   document.body.append(m);
   const r = m.getBoundingClientRect();
   m.style.left = `${Math.max(6, Math.min(x - r.width / 2, innerWidth - r.width - 6))}px`;

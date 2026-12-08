@@ -689,3 +689,41 @@ body[data-ui=mobile].iso .isodock { height: calc(var(--dock) + env(safe-area-ins
 .stk-img img { width: 34px; height: 34px; object-fit: contain; }
 .stk-add { color: var(--accent); font-size: 24px; border: 1px dashed var(--muted); }
 .cmdfloat .stkgrid { max-width: 340px; }
+
+/* ---- تعديلات 4 و8 ديسمبر ---- */
+/* اسم التطبيق في الشاشة الأولى */
+.home-brand { display: flex; align-items: center; gap: 10px; }
+.home-brand h1 { margin: 0; font-size: 22px; color: var(--accent); font-weight: 700; }
+.home-head .spacer { flex: 1; }
+/* المشاريع السابقة: مربعات أصغر، ولكل مشروع تثبيت وفتح وحذف بأيقونات */
+.home-grid { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 8px; }
+.home-proj { position: relative; border-radius: 10px; }
+.home-proj.pinned { border-color: var(--accent); }
+.hp-thumb { border: 0; padding: 0; background: none; display: block; width: 100%; }
+.home-proj img { aspect-ratio: 1; }
+.hp-name { padding: 3px 6px 0; font-size: 11.5px; }
+.hp-acts { display: flex; justify-content: space-around; padding: 0 2px 2px; direction: ltr; }
+.btn.hp-act { width: 28px; height: 28px; min-width: 0; min-height: 0; padding: 0; border: 0; background: none; color: var(--muted); display: grid; place-items: center; }
+.btn.hp-act .ic { width: 16px; height: 16px; }
+.btn.hp-act.on, .btn.hp-act:hover { color: var(--accent); }
+/* قائمة «+»: صف أيقونات فقط */
+.ctxmenu.iconrow { flex-direction: row; gap: 2px; }
+.ctxmenu.iconrow .cmi { width: 36px; height: 36px; min-height: 0; padding: 0; justify-content: center; }
+.ctxmenu.iconrow .cmi .ic { width: 20px; height: 20px; }
+/* منزلقات اللون الثلاثة: متباعدة وتملأ المساحة المتاحة */
+.hslbars { gap: 0; justify-content: space-evenly; min-height: 84px; align-self: stretch; }
+.isodock .hslbars { min-height: 0; gap: 12px; justify-content: center; }
+/* الشريطان العلويان بشكل «لقطة»: صف 40px، أزرار 36px، أيقونات 20px، بلا إطارات، من اليسار إلى اليمين */
+body[data-ui=mobile] .topbar, body.iso .isotop { direction: ltr; gap: 0; padding-inline: 4px; background: var(--bg); border-bottom: 1px solid var(--line); }
+body[data-ui=mobile] .topbar .btn, body.iso .isotop .btn { width: 36px; min-width: 36px; height: 36px; min-height: 36px; padding: 0; border: 0; background: none; box-shadow: none; border-radius: 8px; }
+body.iso .isotop .isook { color: var(--accent) !important; background: none !important; }
+body.iso .isotop .isono { color: var(--text) !important; background: none !important; }
+body.iso .isotop .btn:disabled, body[data-ui=mobile] .topbar .btn:disabled { opacity: .35; }
+body[data-ui=mobile] .topbar > .homeb { order: 0; }
+body[data-ui=mobile] .topbar > .top-mid { order: 1; flex: 1; }
+body[data-ui=mobile] .topbar > .tb-actions { order: 2; direction: ltr; }
+/* الضبط على طريقة سامسونج: علامة الصفر في وسط المنزلق، ونقطة على المعيار المعدَّل */
+.slider.bipolar .sl-mid { position: relative; }
+.slider.bipolar .sl-mid::after { content: ''; position: absolute; left: var(--z, 50%); top: 50%; width: 2px; height: 12px; margin: -6px 0 0 -1px; background: var(--muted); border-radius: 1px; pointer-events: none; }
+.btn.cmd.set { position: relative; }
+.btn.cmd.set::after { content: ''; position: absolute; top: 3px; right: 3px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }

@@ -5,10 +5,10 @@
 // التابلت واللابتوب: التبويبات أعلى، والأدوات في عمود جانبي، وأوامر الأداة في لوحة عائمة بجانبها.
 import { h, toast, modal, confirmDialog, selectBox, toggle, slider, pickFiles, promptDialog } from './dom.js';
 import { icon } from './icons.js';
-import { CATS, buildCatalog, buildActions, needOf, cmdsOf, cmdsNow, hasClip } from './catalog.js';
+import { CATS, buildCatalog, buildActions, needOf, cmdsOf, cmdsNow, hasClip, addFromFile, addFromStudio } from './catalog.js';
 import { cmdPanel, cmdBtn, floatCmdPanel, closeFloat, popMenu, closeMenu } from './cmdpanel.js';
 import { PropsPanel } from './props.js';
-import { getSetting, setSetting, listProjects, loadProject } from '../core/store.js';
+import { getSetting, setSetting, listProjects, loadProject, deleteProject } from '../core/store.js';
 import { flattenForUi, findLayer, createGroup, layerBounds } from '../core/doc.js';
 import { duplicateLayer, deleteLayer, mergeDown, groupLayer, ungroup, rasterizeLayer, layerFromDocCanvas } from '../core/ops.js';
 import { importFiles, newDocDialog, projectsDialog } from './io.js';
@@ -35,7 +35,7 @@ export function buildShell(app, parts) {
   app.catalog = catalog;
   app.actions = new Map(actions.map((a) => [a.id, a]));
   app.tabs = CATS.map((c) => ({ ...c, items: catalog[c.id] }));
-  let activeTab = 'images';
+  let activeTab = 'select';
   let ui = null;
   let uiPref = 'auto';
 
@@ -59,11 +59,12 @@ export function buildShell(app, parts) {
   app.on('tool', syncTop);
   app.on('history', syncTop);
   app.openPreview = () => openPreview(app);
+  app.isoOk = () => isoOk();
 
   // ---------- التبويبات ----------
   const catBar = h('nav', { class: 'catbar', role: 'tablist', 'data-testid': 'maintabs' });
   const tabBtns = {};
-  for (const t of CATS) {
+  for (const t of CATS.filter((c) => !c.hidden)) {
     const b = h('button', { type: 'button', class: 'btn mtab', role: 'tab', 'data-testid': 'mtab-' + t.id, 'data-cat': t.id, title: t.label, 'aria-label': t.label, onclick: () => selectTab(t.id) }, icon(t.icon, 20));
     tabBtns[t.id] = b;
     catBar.append(b);
@@ -86,7 +87,7 @@ export function buildShell(app, parts) {
     for (const [it, b] of itemBtns) b.classList.toggle('on', (it === lastItem && !!it.iso && app.toolName === it.iso.tool) || !!it.on?.(app));
   }
   function selectTab(id) {
-    if (!catalog[id]) id = 'images';
+    if (!catalog[id] || CATS.find((c) => c.id === id)?.hidden) id = 'select';
     activeTab = id;
     for (const [k, b] of Object.entries(tabBtns)) b.classList.toggle('on', k === id);
     closeFloat();
@@ -102,7 +103,7 @@ export function buildShell(app, parts) {
   app.runItem = (tabId, itemId) => {
     const it = catalog[tabId]?.find((i) => i.id === itemId);
     if (!it) return;
-    if (activeTab !== tabId) selectTab(tabId);
+    if (activeTab !== tabId && !CATS.find((c) => c.id === tabId)?.hidden) selectTab(tabId);
     return activate(it, itemBtns.get(it));
   };
 
@@ -143,12 +144,15 @@ export function buildShell(app, parts) {
   let isoLens;
   const isoHand = tbtn('hand', 'يد', () => isoToggleHand(), 'iso-hand');
   isoLens = tbtn('search', 'عدسة', () => lensPopover(app, isoLens), 'iso-zoom');
+  // شكل «لقطة» وترتيبها (4 ديسمبر): البيت ثم ✕ و✓ يسارًا، وأدوات «لوحة» يمينًا، صف واحد بلا إطارات
+  const isoSel = tbtn('pointer', 'تحديد', () => { if (app.iso) { app.setTool(app.toolName === app.iso.tool ? 'move' : app.iso.tool); isoHand.classList.remove('on'); } }, 'iso-select');
   const isoBar = h('header', { class: 'isotop', 'data-testid': 'isobar' },
+    tbtn('home', 'البيت', async () => { if (app.iso) await isoCancel(); if (!app.iso) showHome(true); }, 'iso-home', 'homeb'),
     tbtn('x', 'تجاهل', () => isoCancel(), 'iso-cancel', 'isono'),
+    tbtn('check', 'اعتماد', () => isoOk(), 'iso-ok', 'isook'),
     h('span', { class: 'spacer' }),
-    isoHand, isoLens, isoUndo, isoRedo,
-    h('span', { class: 'spacer' }),
-    tbtn('check', 'اعتماد', () => isoOk(), 'iso-ok', 'isook'));
+    isoSel, isoHand, isoLens, isoUndo, isoRedo,
+    tbtn('play', 'معاينة', () => openPreview(app), 'iso-preview'));
   const isoDock = h('section', { class: 'isodock', 'data-testid': 'isobottom' });
   let dockApi = null;
 
@@ -373,19 +377,21 @@ export function buildShell(app, parts) {
   }
   function addMenu(anchor) {
     const [x, y] = anchorPt(anchor);
+    // تعديلات 4 ديسمبر العامة: ملف، استوديو، مكتبتي — أيقونات فقط؛ ومعها النص والملصق بعد إزالة تبويب «صور»
     popMenu(x, y, [
-      { icon: 'imagePlus', label: 'صورة', testid: 'add-image', run: () => app.actions.get('home.add').run() },
+      { icon: 'open', label: 'ملف', testid: 'add-file', run: () => addFromFile(app) },
+      { icon: 'images', label: 'استوديو', testid: 'add-studio', run: () => addFromStudio(app) },
+      { icon: 'library', label: 'مكتبتي', testid: 'add-lib', run: () => app.showPanel('library') },
       { icon: 'type', label: 'نص', testid: 'add-text', run: () => app.newText?.() },
-      { icon: 'sticker', label: 'ملصق', testid: 'add-sticker', run: () => app.runItem('images', 'sticker') },
-      { icon: 'library', label: 'عناصر', testid: 'add-lib', run: () => app.showPanel('library') },
-      { icon: 'fileInput', label: 'برامجي', testid: 'add-apps', run: () => app.actions.get('home.fromapps').run() }
-    ], { testid: 'add-menu' });
+      { icon: 'sticker', label: 'ملصق', testid: 'add-sticker', run: () => app.runItem('images', 'sticker') }
+    ], { testid: 'add-menu', icons: true });
   }
   function layerMenu(l, anchor) {
     const [x, y] = anchorPt(anchor);
     popMenu(x, y, [
       { icon: 'trash', label: 'حذف', testid: 'lm-del', run: () => deleteLayer(app) },
       { icon: 'copyPlus', label: 'تكرار', testid: 'lm-dup', run: () => duplicateLayer(app) },
+      l.type === 'image' && !l.text ? { icon: 'replace', label: 'استبدال', testid: 'lm-replace', run: () => app.runItem('images', 'replace') } : null,
       { icon: l.visible ? 'eyeOff' : 'eye', label: l.visible ? 'إخفاء' : 'إظهار', testid: 'lm-eye', run: () => app.edit(l.visible ? 'إخفاء' : 'إظهار', () => (l.visible = !l.visible)) },
       { icon: l.locked ? 'unlock' : 'lock', label: l.locked ? 'فتح' : 'قفل', testid: 'lm-lock', run: () => app.edit(l.locked ? 'فك القفل' : 'قفل', () => (l.locked = !l.locked)) },
       { icon: 'merge', label: 'دمج', testid: 'lm-merge', run: () => mergeDown(app) },
@@ -601,24 +607,43 @@ export function buildShell(app, parts) {
     const projects = await listProjects();
     const go = (fn) => async () => { hideHome(true); await fn(); };
     const row = (ic, label, testid, fn) => h('button', { type: 'button', class: 'strow', 'data-testid': testid, title: label, onclick: fn }, icon(ic, 20), h('span', {}, label));
+    // المشاريع السابقة (4 ديسمبر): المثبّتة أولًا، ولكل مشروع: تثبيت، فتح، حذف من القائمة — أيقونات فقط
+    const pins = (await getSetting('pinnedProjects', [])) || [];
+    const sorted = [...projects].sort((x, y) => (pins.includes(y.id) ? 1 : 0) - (pins.includes(x.id) ? 1 : 0));
+    const openP = async (p) => {
+      const doc = p.id === app.doc.id ? null : await loadProject(p.id);
+      if (doc) app.setDoc(doc);
+      hideHome(true);
+    };
+    const act = (ic, label, testid, fn, on) => h('button', { type: 'button', class: 'btn hp-act' + (on ? ' on' : ''), title: label, 'aria-label': label, 'data-testid': testid, onclick: (e) => { e.stopPropagation(); fn(); } }, icon(ic, 16));
     const cards = h('div', { class: 'home-grid', 'data-testid': 'home-projects' });
-    for (const p of projects.slice(0, 40)) {
+    for (const p of sorted.slice(0, 60)) {
       const img = h('img', { alt: '' });
       if (p.thumb) img.src = URL.createObjectURL(p.thumb);
-      cards.append(h('button', { type: 'button', class: 'home-proj' + (p.id === app.doc.id ? ' on' : ''), 'data-testid': 'home-proj', title: p.name, onclick: async () => {
-        const doc = p.id === app.doc.id ? null : await loadProject(p.id);
-        if (doc) app.setDoc(doc);
-        hideHome(true);
-      } }, img, h('span', { class: 'hp-name' }, p.name)));
+      const pinned = pins.includes(p.id);
+      cards.append(h('div', { class: 'home-proj' + (p.id === app.doc.id ? ' on' : '') + (pinned ? ' pinned' : ''), 'data-testid': 'home-proj', 'data-id': p.id, title: p.name },
+        h('button', { type: 'button', class: 'hp-thumb', 'aria-label': p.name, onclick: () => openP(p) }, img),
+        h('span', { class: 'hp-name' }, p.name),
+        h('div', { class: 'hp-acts' },
+          act('pin', 'تثبيت', 'hp-pin', async () => { await setSetting('pinnedProjects', pinned ? pins.filter((x) => x !== p.id) : [p.id, ...pins]); showHome(fromApp); }, pinned),
+          act('open', 'فتح', 'hp-open', () => openP(p)),
+          act('trash', 'حذف', 'hp-del', async () => {
+            if (p.id === app.doc.id) return toast('مفتوح الآن');
+            if (!(await confirmDialog(`حذف «${p.name}»؟`, { ok: 'حذف', cancel: 'إلغاء', danger: true }))) return;
+            await deleteProject(p.id);
+            await setSetting('pinnedProjects', pins.filter((x) => x !== p.id));
+            showHome(fromApp);
+          }))));
     }
     const open = app.doc && (fromApp === true || !app.doc.untouched);
     home.replaceChildren(
-      h('div', { class: 'home-head' }, open ? h('button', { type: 'button', class: 'btn', title: 'رجوع', 'aria-label': 'رجوع', 'data-testid': 'home-close', onclick: () => hideHome(true) }, icon('x', 20)) : null),
+      h('div', { class: 'home-head' }, h('div', { class: 'home-brand', 'data-testid': 'home-brand' }, h('img', { src: './icons/icon-192.png', alt: '', width: 32, height: 32 }), h('h1', {}, 'لوحة')), h('span', { class: 'spacer' }), open ? h('button', { type: 'button', class: 'btn', title: 'رجوع', 'aria-label': 'رجوع', 'data-testid': 'home-close', onclick: () => hideHome(true) }, icon('x', 20)) : null),
       h('nav', { class: 'strows' },
         row('newFile', 'جديد', 'home-new', go(async () => { if (await newDocDialog(app)) await app.actions.get('home.add').run(); })),
         row('open', 'فتح', 'home-open', go(() => projectsDialog(app))),
         row('save', 'حفظ', 'home-save', async () => { await app.saveNow(); toast('حُفظ'); }),
         row('saveAll', 'حفظ باسم', 'home-saveas', go(() => app.saveAs?.())),
+        row('package', 'موادي', 'home-assets', go(() => app.actions.get('home.assets').run())),
         row('settings', 'إعدادات', 'home-settings', () => settingsDialog(app)),
         row('logOut', 'إنهاء', 'home-exit', async () => { await app.saveNow(); toast('حُفظ'); setTimeout(() => window.close(), 300); })),
       cards);
@@ -645,7 +670,7 @@ export function buildShell(app, parts) {
     async init({ withHome }) {
       uiPref = (await getSetting('uiPref', 'auto')) || 'auto';
       relayout();
-      selectTab((await getSetting('lastTab', 'images')) || 'images');
+      selectTab((await getSetting('lastTab', 'select')) || 'select');
       syncTop();
       if (withHome) await showHome(false);
     },

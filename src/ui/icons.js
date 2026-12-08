@@ -18,8 +18,28 @@ import {
   ALargeSmall, Baseline, TypeOutline, TextAlignCenter, Bold, FileInput, LogOut, SaveAll, TextCursorInput, Crosshair,
   AlignStartVertical, AlignEndVertical, AlignStartHorizontal, AlignEndHorizontal, AlignCenterVertical, ArrowUpToLine,
   Minimize, Sunset, Glasses, ClipboardPaste, Flame, Gauge, CopySlash, ScanFace, Highlighter, Shrink, Frame, Ratio,
-  Smile, Heart, Leaf, PartyPopper
+  Smile, Heart, Leaf, PartyPopper, Triangle, Magnet
 } from 'lucide';
+
+// أيقونات خاصة بـ«لوحة» (بنفس صيغة Lucide)
+const P = (d, o = {}) => ['path', { d, ...o }];
+const CUSTOM = {
+  typeFill: [P('M4 4h16v4.5h-5.5V20h-5V8.5H4z', { fill: 'currentColor', stroke: 'none' })], // حرف T ملوّن بلا حدود
+  persp: [P('M8.5 4 3 20'), P('M15.5 4 21 20'), P('M3 20h18', { opacity: 0.45 })], // \ / المنظور
+  wArch: [P('M3 19v-7q9-10 18 0v7q-9-8-18 0z')],
+  wArc: [P('M3 13q9-11 18 0'), P('M5 19q7-8 14 0')],
+  wArcLow: [P('M3 6q9 11 18 0'), P('M5 12q7 8 14 0')],
+  wBulge: [P('M3 6q9-5 18 0q2 6 0 12q-9 5-18 0q-2-6 0-12z')],
+  wSqueeze: [P('M3 4q9 7 18 0v16q-9-7-18 0z')],
+  wWave: [P('M3 8q4.5-5 9 0t9 0'), P('M3 16q4.5-5 9 0t9 0')],
+  wFlag: [P('M3 6q4.5 4 9 0t9 0v12q-4.5-4-9 0t-9 0z')],
+  wRise: [P('M3 9 21 4v11L3 20z')],
+  wFisheye: [P('M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z'), P('M3 12q9-6 18 0'), P('M3 12q9 6 18 0')],
+  wEdges: [P('M4 4h16v16H4z', { 'stroke-dasharray': '3 3' }), P('M12 4v-2'), P('M20 12h2'), P('M12 20v2'), P('M4 12H2')],
+  selLayer: [P('M12 3 3 8l9 5 9-5z'), P('M3 13l9 5 9-5', { 'stroke-dasharray': '2.5 2.5' })],
+  selColor: [P('M12 3c3.5 4.5 6 7.5 6 11a6 6 0 0 1-12 0c0-3.5 2.5-6.5 6-11z', { 'stroke-dasharray': '3 2.5' })],
+  selNew: [P('M4 4h16v16H4z', { 'stroke-dasharray': '3 3' })]
+};
 
 const MAP = {
   undo: Undo2, redo: Redo2, import: ImagePlus, export: Download, move: Move, hand: Hand, cut: Scissors,
@@ -51,7 +71,7 @@ const MAP = {
   alCV: AlignCenterVertical, alCH: AlignCenterHorizontal, toTop: ArrowUpToLine, toBottom: ArrowDownToLine, minimize: Minimize,
   sunset: Sunset, glasses: Glasses, paste: ClipboardPaste, flame: Flame, gauge: Gauge, copySlash: CopySlash, scanFace: ScanFace,
   highlighter: Highlighter, shrink: Shrink, frame: Frame, ratio: Ratio, imagePlus: ImagePlus,
-  smile: Smile, heart: Heart, leaf: Leaf, party: PartyPopper
+  smile: Smile, heart: Heart, leaf: Leaf, party: PartyPopper, triangle: Triangle, magnet: Magnet, ...CUSTOM
 };
 
 export function icon(name, size = 26) {

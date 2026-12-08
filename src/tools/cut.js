@@ -5,6 +5,7 @@ import { layerMatrix, invertMatrix, applyMatrix } from '../core/doc.js';
 import { mk, ctx2d, cloneCanvas, getData, maskToCanvas, canvasToMask, filledMask } from '../core/canvas.js';
 import { selectSubject, saliency, warmup } from '../ai/segment.js';
 import { componentAt, regionGrow, combineMasks, matteRegion, u8ToF32, f32ToU8 } from '../img/mask.js';
+import { colorRange, pixelAt, toHex, fromHex, magneticSelect } from '../img/select2.js';
 
 export const VIEW_MODES = [
   ['normal', 'عادي'],
@@ -18,8 +19,10 @@ export const VIEW_MODES = [
 export class CutTool {
   constructor() {
     this.label = 'القص';
-    this.mode = 'brush'; // click | brush | hair | lasso | rect | ellipse
-    this.op = 'add';
+    this.mode = 'brush'; // layer | click | color | magnetic | rect | ellipse | triangle (والقديمة: brush | hair | lasso)
+    this.op = 'new'; // new (تحديد جديد) | add (إضافة) | sub (طرح)
+    this.color = '#ffffff';
+    this.last = null; // آخر تحديد بالنقر أو باللون: يُعاد حسابه عند تغيير الدرجات
     this.size = 40; // بكسل على الشاشة
     this.hardness = 70;
     this.opacity = 100; // شفافية الفرشاة (منزلق جانبي على التابلت)
@@ -85,6 +88,79 @@ export class CutTool {
     return f;
   }
 
+  /** يدمج قناعًا جديدًا مع التحديد الحالي حسب العملية (جديد، إضافة، طرح) */
+  combine(l, m, base) {
+    const W = l.src.width;
+    const H = l.src.height;
+    const mode = this.op === 'new' ? 'replace' : this.op;
+    const b = base === undefined ? (l.mask && this.op !== 'new' ? this.currentMaskF32(l) : null) : base;
+    return combineMasks(mode === 'sub' && !b ? new Float32Array(W * H).fill(1) : b, m, mode);
+  }
+
+  applyOp(l, m, label) {
+    this.setMask(l, this.combine(l, m), label);
+  }
+
+  /** يعيد حساب آخر تحديد بالنقر أو باللون بعد تغيير الدرجات أو اللون (ضمن خطوة التراجع نفسها) */
+  recompute() {
+    const s = this.last;
+    const l = this.layer;
+    if (!s || !l || s.l !== l) return;
+    const m = this.buildLast(s);
+    if (!m) return;
+    const op = this.op;
+    this.op = s.op;
+    const res = this.combine(l, m, s.base);
+    this.op = op;
+    l.mask = maskToCanvas(f32ToU8(res), l.src.width, l.src.height);
+    l.maskOn = true;
+    this.app.renderer.invalidate(l.id);
+    this.app.changed({ save: false, structure: false });
+  }
+
+  buildLast(s) {
+    const l = s.l;
+    const W = l.src.width;
+    const H = l.src.height;
+    const rgba = getData(l.src).data;
+    if (s.kind === 'click') return regionGrow(rgba, W, H, s.u, s.v, this.tolerance);
+    if (s.kind === 'color') return colorRange(rgba, W, H, fromHex(this.color), this.tolerance);
+    return null;
+  }
+
+  /** تحديد اللون في الصورة كلها، من لون مختار */
+  selectColor(hex) {
+    const l = this.layer;
+    if (!l) return;
+    this.color = hex || this.color;
+    const base = l.mask && this.op !== 'new' ? this.currentMaskF32(l) : null;
+    this.last = { kind: 'color', l, base, op: this.op };
+    this.applyOp(l, this.buildLast(this.last), 'تحديد لون');
+  }
+
+  /** تحديد طبقة كاملة (حسب شفافيتها) في مساحة الطبقة المحددة */
+  layerAlpha(l, src) {
+    const W = l.src.width;
+    const H = l.src.height;
+    if (src === l) {
+      // الطبقة نفسها: كل محتواها، بلا التحديد الحالي
+      const d = getData(l.src).data;
+      const out = new Float32Array(W * H);
+      for (let i = 0; i < out.length; i++) out[i] = d[i * 4 + 3] / 255;
+      return out;
+    }
+    const c = mk(W, H);
+    const g = ctx2d(c);
+    const p = this.app.renderer.processLayer(src);
+    g.setTransform(...invertMatrix(layerMatrix(l)));
+    g.transform(...layerMatrix(src));
+    g.drawImage(p.canvas, p.ox, p.oy);
+    const d = g.getImageData(0, 0, W, H).data;
+    const out = new Float32Array(W * H);
+    for (let i = 0; i < out.length; i++) out[i] = d[i * 4 + 3] / 255;
+    return out;
+  }
+
   async runSubject() {
     const l = this.layer;
     if (!l) return toast('اختر طبقة صورة أولًا', { kind: 'warn' });
@@ -144,24 +220,11 @@ export class CutTool {
     const W = l.src.width;
     const H = l.src.height;
     if (u < 0 || v < 0 || u >= W || v >= H) return;
-    const b = busy('جارِ تحديد العنصر…');
-    try {
-      let m = null;
-      try {
-        const { sal } = await saliency(l.src);
-        m = componentAt(sal, W, H, u, v, 0.5);
-      } catch (err) {
-        console.warn(err);
-      }
-      if (!m) m = regionGrow(getData(l.src).data, W, H, u, v, this.tolerance);
-      if (!m) return;
-      const base = l.mask ? this.currentMaskF32(l) : null;
-      const mode = !l.mask ? (this.op === 'sub' ? 'sub' : 'replace') : this.op;
-      const res = combineMasks(mode === 'sub' && !base ? new Float32Array(W * H).fill(1) : base, m, mode);
-      this.setMask(l, res, this.op === 'sub' ? 'طرح بالنقر' : 'تحديد بالنقر');
-    } finally {
-      b.done();
-    }
+    // التحديد بالنقر على المساحات الملونة المتصلة، بدرجات قابلة للزيادة والتنقيص
+    const base = l.mask && this.op !== 'new' ? this.currentMaskF32(l) : null;
+    this.last = { kind: 'click', l, u, v, base, op: this.op };
+    const m = this.buildLast(this.last);
+    if (m) this.applyOp(l, m, this.op === 'sub' ? 'طرح بالنقر' : 'تحديد بالنقر');
   }
 
   down(e) {
@@ -172,15 +235,28 @@ export class CutTool {
       this.clickSelect(e, l);
       return;
     }
+    if (this.mode === 'color') {
+      const { u, v } = this.toLocal(e, l);
+      if (u < 0 || v < 0 || u >= l.src.width || v >= l.src.height) return;
+      this.selectColor(toHex(pixelAt(getData(l.src).data, l.src.width, l.src.height, u, v)));
+      this.app.emit('props-refresh');
+      return;
+    }
+    if (this.mode === 'layer') {
+      // لمسة على طبقة: تحديدها كاملة (حسب شفافيتها)، أو إضافتها أو طرحها من التحديد
+      const src = this.app.tools.move?.hitTest(e.x, e.y) || l;
+      this.applyOp(l, this.layerAlpha(l, src), 'تحديد طبقة');
+      return;
+    }
     const W = l.src.width;
     const H = l.src.height;
-    this.app.checkpoint(this.mode === 'lasso' ? 'قص بالإصبع' : this.mode === 'hair' ? 'فرشاة الشعر' : this.op === 'add' ? 'فرشاة إضافة' : 'فرشاة طرح');
+    this.app.checkpoint(this.mode === 'magnetic' ? 'تحديد مغناطيسي' : this.mode === 'lasso' ? 'قص بالإصبع' : this.mode === 'hair' ? 'فرشاة الشعر' : this.op === 'add' ? 'فرشاة إضافة' : 'فرشاة طرح');
     const p = this.toLocal(e, l);
-    if (this.mode === 'lasso') {
+    if (this.mode === 'lasso' || this.mode === 'magnetic') {
       this.stroke = { l, pts: [p] };
       return;
     }
-    if (this.mode === 'rect' || this.mode === 'ellipse') {
+    if (this.mode === 'rect' || this.mode === 'ellipse' || this.mode === 'triangle') {
       this.stroke = { l, pts: [p], start: p, shape: this.mode };
       return;
     }
@@ -191,8 +267,8 @@ export class CutTool {
       this.stampRegion(this.stroke, p);
       return;
     }
-    if (l.mask) mask = cloneCanvas(l.mask);
-    else mask = this.op === 'add' ? mk(W, H) : filledMask(W, H, 255);
+    if (l.mask && this.op !== 'new') mask = cloneCanvas(l.mask);
+    else mask = this.op !== 'sub' ? mk(W, H) : filledMask(W, H, 255);
     l.mask = mask;
     l.maskOn = true;
     this.stroke = { l, mask, last: p, r: this.localRadius(l) };
@@ -223,7 +299,7 @@ export class CutTool {
   /** يرسم خطًا من آخر نقطة إلى الحالية على القناع */
   stamp(s, p) {
     const g = ctx2d(s.mask);
-    g.globalCompositeOperation = this.op === 'add' ? 'source-over' : 'destination-out';
+    g.globalCompositeOperation = this.op === 'sub' ? 'destination-out' : 'source-over';
     const st = this.brushStamp(s.r);
     g.globalAlpha = Math.max(0.02, (this.opacity ?? 100) / 100);
     const pr0 = s.last.pr ?? 1;
@@ -264,6 +340,7 @@ export class CutTool {
       // مستطيل أو بيضاوي من نقطة البداية إلى الإصبع
       const a = s.start;
       if (s.shape === 'rect') s.pts = [a, { u: p.u, v: a.v }, p, { u: a.u, v: p.v }];
+      else if (s.shape === 'triangle') s.pts = [{ u: (a.u + p.u) / 2, v: a.v }, { u: p.u, v: p.v }, { u: a.u, v: p.v }];
       else {
         const cx = (a.u + p.u) / 2, cy = (a.v + p.v) / 2, rx = Math.abs(p.u - a.u) / 2, ry = Math.abs(p.v - a.v) / 2;
         s.pts = Array.from({ length: 64 }, (_, i) => ({ u: cx + rx * Math.cos((i / 64) * Math.PI * 2), v: cy + ry * Math.sin((i / 64) * Math.PI * 2) }));
@@ -271,8 +348,9 @@ export class CutTool {
       this.app.viewport.draw();
       return;
     }
-    if (this.mode === 'lasso') {
+    if (this.mode === 'lasso' || this.mode === 'magnetic') {
       s.pts.push(p);
+      this.app.viewport.draw();
       return;
     }
     if (this.mode === 'hair') {
@@ -292,14 +370,30 @@ export class CutTool {
     const l = s.l;
     const W = l.src.width;
     const H = l.src.height;
-    if (this.mode === 'lasso' || s.shape) {
+    if (this.mode === 'magnetic' && !s.shape) {
       if (s.pts.length < 3) {
         this.app.history.undoStack.pop();
         return;
       }
-      const base = l.mask ? cloneCanvas(l.mask) : this.op === 'add' ? mk(W, H) : filledMask(W, H, 255);
+      const b = busy('تحديد العنصر…');
+      try {
+        const rgba = getData(l.src).data;
+        const m = this.op === 'sub' ? null : magneticSelect(rgba, W, H, s.pts, this.tolerance, mk, ctx2d);
+        const poly = m || (() => { const c = mk(W, H); const g = ctx2d(c); g.fillStyle = '#fff'; g.beginPath(); s.pts.forEach((q, i) => (i ? g.lineTo(q.u, q.v) : g.moveTo(q.u, q.v))); g.closePath(); g.fill(); return u8ToF32(canvasToMask(c)); })();
+        const res = this.combine(l, poly);
+        l.mask = maskToCanvas(f32ToU8(res), W, H);
+        l.maskOn = true;
+      } finally {
+        b.done();
+      }
+    } else if (this.mode === 'lasso' || s.shape) {
+      if (s.pts.length < 3) {
+        this.app.history.undoStack.pop();
+        return;
+      }
+      const base = l.mask && this.op !== 'new' ? cloneCanvas(l.mask) : this.op !== 'sub' ? mk(W, H) : filledMask(W, H, 255);
       const g = ctx2d(base);
-      g.globalCompositeOperation = this.op === 'add' ? 'source-over' : 'destination-out';
+      g.globalCompositeOperation = this.op === 'sub' ? 'destination-out' : 'source-over';
       g.fillStyle = '#fff';
       g.beginPath();
       s.pts.forEach((p, i) => (i ? g.lineTo(p.u, p.v) : g.moveTo(p.u, p.v)));
@@ -358,7 +452,7 @@ export class CutTool {
         g.drawImage(p.canvas, p.ox, p.oy);
         g.restore();
       }
-      if (this.stroke && (this.mode === 'lasso' || this.stroke.shape)) {
+      if (this.stroke && (this.mode === 'lasso' || this.mode === 'magnetic' || this.stroke.shape)) {
         g.save();
         g.transform(vp.zoom, 0, 0, vp.zoom, vp.tx, vp.ty);
         g.transform(...m);

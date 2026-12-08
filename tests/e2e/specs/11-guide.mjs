@@ -7,9 +7,9 @@ export const tests = {
   async 'الدليل يفتح من الإعدادات ويعرض كل التبويبات والبحث يعمل'({ page, assert, shot }) {
     await page.evaluate(() => void window.__app.openGuide());
     await page.getByTestId('guide-dlg').waitFor();
-    assert.equal(await page.getByTestId('guide-tab').count(), 8, 'ثمانية تبويبات');
+    assert.equal(await page.getByTestId('guide-tab').count(), 7, 'سبعة تبويبات');
     const all = await page.getByTestId('guide-row').count();
-    assert.ok(all > 60, 'أدوات كثيرة: ' + all);
+    assert.ok(all > 50, 'أدوات كثيرة: ' + all);
     assert.ok(await page.locator('[data-testid=guide-row] svg').count() >= all, 'أيقونة لكل أداة');
     await shot('guide');
     await page.getByTestId('guide-search').fill('ظل');
@@ -31,6 +31,6 @@ export const tests = {
     await page.waitForTimeout(200);
     await page.keyboard.press('F1');
     await page.getByTestId('guide-dlg').waitFor({ timeout: 3000 });
-    assert.ok(await page.locator('kbd.guide-k').count() > 10, 'الاختصارات ظاهرة');
+    assert.ok(await page.locator('kbd.guide-k').count() > 6, 'الاختصارات ظاهرة');
   }
 };

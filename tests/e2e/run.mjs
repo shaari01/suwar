@@ -121,7 +121,7 @@ for (const f of files) {
     const ctx = await browser.newContext({ viewport: mod.viewport || { width: 1366, height: 768 }, deviceScaleFactor: 1, hasTouch: !!mod.touch, isMobile: !!mod.mobile });
     const page = await ctx.newPage();
     const errors = [];
-    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('pageerror', (e) => errors.push(e.message + ' @ ' + (e.stack || '').split('\n').slice(1, 4).join(' | ')));
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
     const legacy = mod.legacyUi !== false;
     wrapTools(page, legacy);

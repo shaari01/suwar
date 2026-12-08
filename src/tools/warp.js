@@ -22,6 +22,7 @@ export function warpGrid(l, rect) {
     if (!Hm) return null;
     return grid(14, 14, (u, v) => applyH(Hm, u, v));
   }
+  if (w.kind === 'envelope') return grid(24, 24, envelopeMap(w, W, H));
   if (w.kind === 'puppet' && w.pins.length) {
     const P = w.pins.map((p) => [p.u, p.v]);
     const Q = w.pins.map((p) => [p.x, p.y]);
@@ -31,12 +32,41 @@ export function warpGrid(l, rect) {
   return null;
 }
 
+/** أشكال التشويه الجاهزة (8 ديسمبر): قنطرة، قوس، انتفاخ، موجة، علم، ارتفاع، عين السمكة… والانحناء من −100 إلى 100 */
+export const ENVELOPES = [
+  ['arc', 'قوس', 'wArc'], ['arch', 'قنطرة', 'wArch'], ['arcLow', 'قوس سفلي', 'wArcLow'], ['bulge', 'انتفاخ', 'wBulge'],
+  ['squeeze', 'ضغط', 'wSqueeze'], ['wave', 'موجة', 'wWave'], ['flag', 'علم', 'wFlag'], ['rise', 'ارتفاع', 'wRise'], ['fisheye', 'عدسة', 'wFisheye']
+];
+export function envelopeMap(w, W, H) {
+  const b = (w.bend ?? 50) / 100;
+  const hw = W / 2;
+  const hh = H / 2;
+  return (u, v) => {
+    const x = (u - hw) / hw; // −1..1
+    const y = (v - hh) / hh;
+    let X = x;
+    let Y = y;
+    switch (w.style) {
+      case 'arc': Y = y - b * (1 - x * x) * 0.6; break;
+      case 'arch': Y = y - b * (1 - x * x) * 0.6 * (1 - y) / 2; break;
+      case 'arcLow': Y = y + b * (1 - x * x) * 0.6 * (1 + y) / 2; break;
+      case 'bulge': Y = y * (1 + b * 0.6 * (1 - x * x)); break;
+      case 'squeeze': X = x * (1 - b * 0.45 * (1 - y * y)); break;
+      case 'wave': Y = y + b * 0.3 * Math.sin(Math.PI * x) * (y >= 0 ? 1 : -1) * Math.abs(y) + b * 0.15 * Math.sin(Math.PI * x); break;
+      case 'flag': Y = y + b * 0.3 * Math.sin(Math.PI * (x + 1)); break;
+      case 'rise': Y = y - b * 0.5 * x; break;
+      case 'fisheye': { const r = Math.min(1, Math.hypot(x, y) / Math.SQRT2); const k = 1 + b * 0.5 * (1 - r * r); X = x * k; Y = y * k; break; }
+    }
+    return [hw + X * hw, hh + Y * hh];
+  };
+}
+
 /** خطوة العرض: ترسم الطبقة مشوّهة */
 export function warpStep() {
   return {
     name: 'warp',
     order: 70,
-    key: (l) => (l.warp && (l.warp.kind === 'perspective' || l.warp.pins?.length) ? JSON.stringify(l.warp) : null),
+    key: (l) => (l.warp && (l.warp.kind === 'perspective' || l.warp.kind === 'envelope' || l.warp.pins?.length) ? JSON.stringify(l.warp) : null),
     run(canvas, l, ctx) {
       let c = canvas;
       if (l.mask && l.maskOn && !ctx.maskApplied) {
@@ -117,7 +147,8 @@ export class WarpTool {
     if (l.warp && l.warp.kind === this.mode) return;
     const W = l.src.width;
     const H = l.src.height;
-    l.warp = this.mode === 'perspective' ? { kind: 'perspective', pts: [[0, 0], [W, 0], [W, H], [0, H]] } : { kind: 'puppet', pins: [] };
+    l.warp = this.mode === 'perspective' ? { kind: 'perspective', pts: [[0, 0], [W, 0], [W, H], [0, H]] }
+      : this.mode === 'envelope' ? { kind: 'envelope', style: this.style || 'arc', bend: 50 } : { kind: 'puppet', pins: [] };
   }
 
   handlesScreen(l, vp) {
@@ -127,8 +158,11 @@ export class WarpTool {
       const W = l.src.width;
       const H = l.src.height;
       const pts = l.warp?.kind === 'perspective' ? l.warp.pts : [[0, 0], [W, 0], [W, H], [0, H]];
-      return pts.map(([u, v]) => toS(u, v));
+      // الزوايا الأربع ثم منتصفات الحدود الأربعة (سحب الحد يحرّك زاويتيه معًا)
+      const mids = pts.map((p, i) => { const q = pts[(i + 1) % 4]; return [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]; });
+      return [...pts, ...mids].map(([u, v]) => toS(u, v));
     }
+    if (this.mode === 'envelope') return [];
     return (l.warp?.kind === 'puppet' ? l.warp.pins : []).map((p) => toS(p.x, p.y));
   }
 
@@ -143,10 +177,17 @@ export class WarpTool {
     if (l.locked) return toast('الطبقة مقفلة', { kind: 'warn' });
     const hs = this.handlesScreen(l, this.app.viewport);
     const hit = hs.findIndex(([x, y]) => Math.hypot(e.sx - x, e.sy - y) < HANDLE);
+    if (this.mode === 'envelope') {
+      // السحب الرأسي على الطبقة يزيد الانحناء أو ينقصه
+      this.app.checkpoint('انحناء');
+      this.ensure(l);
+      this.drag = { l, env: true, sy: e.sy, b0: l.warp.bend ?? 50 };
+      return;
+    }
     if (hit >= 0) {
       this.app.checkpoint(this.mode === 'perspective' ? 'منظور' : 'تحريك دبوس');
       this.ensure(l);
-      this.drag = { l, i: hit };
+      this.drag = { l, i: hit, start: this.toLocal(e, l), pts0: l.warp.pts?.map((p) => p.slice()) };
       this.selPin = this.mode === 'puppet' ? hit : -1;
       return;
     }
@@ -168,8 +209,19 @@ export class WarpTool {
   move(e) {
     const d = this.drag;
     if (!d) return;
+    if (d.env) {
+      d.l.warp.bend = Math.max(-100, Math.min(100, Math.round(d.b0 - (e.sy - d.sy) / 2)));
+      d.moved = true;
+      this.app.changed({ save: false, structure: false });
+      return;
+    }
     const [u, v] = this.toLocal(e, d.l);
-    if (this.mode === 'perspective') d.l.warp.pts[d.i] = [u, v];
+    if (this.mode === 'perspective' && d.i >= 4) {
+      const k = d.i - 4;
+      const du = u - d.start[0];
+      const dv = v - d.start[1];
+      for (const j of [k, (k + 1) % 4]) d.l.warp.pts[j] = [d.pts0[j][0] + du, d.pts0[j][1] + dv];
+    } else if (this.mode === 'perspective') d.l.warp.pts[d.i] = [u, v];
     else {
       d.l.warp.pins[d.i].x = u;
       d.l.warp.pins[d.i].y = v;
@@ -199,16 +251,19 @@ export class WarpTool {
     g.strokeStyle = '#8db600';
     if (this.mode === 'perspective') {
       g.beginPath();
-      hs.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+      hs.slice(0, 4).forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
       g.closePath();
       g.stroke();
-      for (const [x, y] of hs) {
+      hs.forEach(([x, y], i) => {
         g.beginPath();
-        g.rect(x - 9, y - 9, 18, 18);
+        if (i >= 4) g.rect(x - 7, y - 4, 14, 8);
+        else g.rect(x - 9, y - 9, 18, 18);
         g.fillStyle = '#fff';
         g.fill();
         g.stroke();
-      }
+      });
+    } else if (this.mode === 'envelope') {
+      return;
     } else {
       // شبكة خفيفة
       if (l.warp?.kind === 'puppet' && l.warp.pins.length) {
