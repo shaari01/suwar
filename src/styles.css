@@ -727,3 +727,11 @@ body[data-ui=mobile] .topbar > .tb-actions { order: 2; direction: ltr; }
 .slider.bipolar .sl-mid::after { content: ''; position: absolute; left: var(--z, 50%); top: 50%; width: 2px; height: 12px; margin: -6px 0 0 -1px; background: var(--muted); border-radius: 1px; pointer-events: none; }
 .btn.cmd.set { position: relative; }
 .btn.cmd.set::after { content: ''; position: absolute; top: 3px; right: 3px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
+
+/* الفهرس الموحد للأيقونات: كل الأيقونات بيضاء رفيعة، والأداة المختارة وحدها بلون التطبيق */
+.ic, svg.ic { stroke-width: 1.5; }
+:where(:root:not([data-theme=light])) .ic { color: #fff; }
+.ibtn.on .ic, .tab.on .ic, .mtab.on .ic, .titem.on .ic, .isobar .ibtn.on .ic { color: var(--accent); }
+.ibtn.on, .toolrail .titem.on, .isobar .ibtn.on, body[data-ui] .mtab.on { background: transparent; }
+.home-btn:first-child .ic { color: inherit; }
+:where(:root:not([data-theme=light])) .ctxmenu .cmi .ic, :where(:root:not([data-theme=light])) .strow .ic { color: #fff; }

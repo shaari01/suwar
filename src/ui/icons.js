@@ -1,3 +1,4 @@
+import { U } from './uicons.js';
 // أيقونات Lucide (رخصة ISC) تُضمَّن في الحزمة فتعمل بلا إنترنت
 import {
   createElement,
@@ -75,8 +76,13 @@ const MAP = {
 };
 
 export function icon(name, size = 26) {
-  const def = MAP[name] || CircleHelp;
-  const el = createElement(def);
+  let el;
+  if (U[name]) {
+    // الفهرس الموحد: نفس الرمز لنفس الأداة في كل التطبيقات، بخط رفيع
+    const w = document.createElement('div');
+    w.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${U[name]}</svg>`;
+    el = w.firstChild;
+  } else el = createElement(MAP[name] || CircleHelp);
   el.setAttribute('width', size);
   el.setAttribute('height', size);
   el.setAttribute('aria-hidden', 'true');
