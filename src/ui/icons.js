@@ -87,5 +87,6 @@ export function icon(name, size = 26) {
   el.setAttribute('height', size);
   el.setAttribute('aria-hidden', 'true');
   el.classList.add('ic');
+  el.setAttribute('data-k', name);
   return el;
 }

@@ -1,3 +1,4 @@
+import { oneWord } from './uicons.js';
 // هيكل الواجهة بنموذج «كلمة» (التصحيحات الموحّدة §2 إلى §9، والرسالة 4):
 // الجوال من الأعلى: الشريط العلوي (البيت يسارًا؛ وتحديد، ويد، وعدسة، وتراجع، وتقدّم، ومعاينة يمينًا)،
 // ثم شاشة العمل، ثم صف أدوات التبويب، ثم صف الطبقات (صور مصغرة)، ثم التبويبات. كلها أيقونات بلا كلمات.
@@ -731,7 +732,7 @@ function installTooltips() {
     const b = e.target.closest?.('.btn[title]');
     if (!b || b.closest('.ctxmenu,.modal')) return;
     timer = setTimeout(() => {
-      tip = h('div', { class: 'tipbubble', 'data-testid': 'tip' }, b.getAttribute('title'));
+      tip = h('div', { class: 'tipbubble', 'data-testid': 'tip' }, oneWord(b, b.getAttribute('title')));
       document.body.append(tip);
       const r = b.getBoundingClientRect();
       const t = tip.getBoundingClientRect();
