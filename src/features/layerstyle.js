@@ -339,9 +339,9 @@ export function clearStyle(app, l = app.selected) {
 // والاختيار قائمة صغيرة، والتدرج والنقش يفتحان في ورقة سفلية.
 const ONE = {
   blend: ['blend', 'دمج'], opacity: ['droplet', 'شفافية'], fill: ['bucket', 'تعبئة'], color: ['pipette', 'لون'], angle: ['sunDir', 'زاوية'],
-  distance: ['move', 'مسافة'], spread: ['fullscreen', 'انتشار'], size: ['circle', 'حجم'], choke: ['shrink', 'انقباض'], source: ['crosshair', 'مصدر'],
+  distance: ['move', 'مسافة'], spread: ['fullscreen', 'انتشار'], size: ['circle__Scaling', 'حجم'], choke: ['shrink', 'انقباض'], source: ['crosshair', 'مصدر'],
   style: ['gem', 'نوع'], depth: ['arrowDown', 'عمق'], direction: ['arrowUp', 'اتجاه'], soften: ['feather', 'نعومة'], altitude: ['sunset', 'ارتفاع'],
-  hiColor: ['sun', 'إضاءة'], hiOpacity: ['sunMedium', 'شدتها'], shColor: ['moon', 'ظل'], shOpacity: ['sunDim', 'شدته'], invert: ['contrast', 'عكس'],
+  hiColor: ['sun__Lightbulb', 'إضاءة'], hiOpacity: ['sunMedium', 'شدتها'], shColor: ['moon', 'ظل'], shOpacity: ['sunDim', 'شدته'], invert: ['contrast__Rewind', 'عكس'],
   type: ['shapes', 'نوع'], scale: ['scaling', 'مقياس'], reverse: ['flip', 'عكس'], stops: ['rainbow', 'ألوان'], pattern: ['grid', 'نقش'], position: ['frame', 'موضع'],
   'blendIf.thisLo': ['levels', 'أدنى'], 'blendIf.thisHi': ['levels', 'أعلى'], 'blendIf.underLo': ['layers', 'تحتها'], 'blendIf.underHi': ['layers2', 'فوقها']
 };

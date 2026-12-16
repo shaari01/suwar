@@ -64,7 +64,7 @@ export class CutTool {
         : this.mode === 'lasso' || this.mode === 'rect' || this.mode === 'ellipse' ? null : slider({ label: 'حجم الفرشاة', min: 4, max: 300, value: this.size, testid: 'brush-size', onInput: (v) => { this.size = v; app.viewport.draw(); } }),
       this.mode === 'brush' ? slider({ label: 'الصلابة', min: 0, max: 100, value: this.hardness, unit: '٪', onInput: (v) => (this.hardness = v) }) : null,
       selectBox(VIEW_MODES, this.view, (v) => { this.view = v; app.viewport.draw(); }, { testid: 'cut-view' }),
-      iconBtn('contrast', 'عكس', () => this.invert(), { testid: 'mask-invert' }),
+      iconBtn('contrast__Rewind', 'عكس', () => this.invert(), { testid: 'mask-invert' }),
       iconBtn('reset', 'مسح القناع', () => this.clearMask(), { testid: 'mask-clear' }),
       iconBtn('copy', 'نسخ المقصوص', () => this.extract(), { testid: 'mask-extract', title: 'نسخ العنصر المقصوص إلى طبقة جديدة' })
     );

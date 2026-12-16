@@ -200,7 +200,7 @@ export function buildTabs(app) {
       { id: 'ellipse', icon: 'circle', label: 'بيضاوي', tip: 'تحديد بيضاوي', iso: cut('ellipse') },
       { id: 'hair', icon: 'waves', label: 'الشعر', tip: 'التقاط الشعر والحواف الدقيقة', iso: cut('hair') },
       { id: 'refine', icon: 'sliders', label: 'تنقيح الحواف', tip: 'نعومة وتباين وإزاحة الحافة وتنظيف لونها', iso: cut('brush', () => app.isoFocus?.('refine')) },
-      { id: 'invert', icon: 'contrast', label: 'عكس', tip: 'عكس التحديد', run: () => needLayer(app) && app.tools.cut.invert() },
+      { id: 'invert', icon: 'contrast__Rewind', label: 'عكس', tip: 'عكس التحديد', run: () => needLayer(app) && app.tools.cut.invert() },
       { id: 'clear', icon: 'reset', label: 'مسح التحديد', run: () => needLayer(app) && app.tools.cut.clearMask() },
       { id: 'extract', icon: 'copy', label: 'نسخ المحدد', tip: 'نسخ المحدد إلى طبقة جديدة', run: () => needLayer(app) && app.tools.cut.extract() },
       { id: 'save-el', icon: 'library', label: 'حفظ عنصر', tip: 'حفظ العنصر في مكتبة العناصر', run: async () => { const l = needLayer(app); if (l) (await import('../features/library.js')).saveDialog(app, l); } }

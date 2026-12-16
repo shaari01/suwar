@@ -377,7 +377,7 @@ class AdjMaskTool {
       h('div', { 'data-testid': 'am-mode' }, seg([['brush', 'فرشاة', 'brush'], ['radial', 'دائري (نقطة)', 'circle'], ['linear', 'تدرج خطي', 'square']], this.mode, (v) => (this.mode = v))),
       h('div', { 'data-testid': 'am-op' }, seg([['add', 'إظهار', 'plus'], ['sub', 'إخفاء', 'erase']], this.op, (v) => (this.op = v))),
       this.mode === 'brush' ? slider({ label: 'الحجم', min: 10, max: 400, value: this.size, onInput: (v) => (this.size = v) }) : null,
-      iconBtn('contrast', 'عكس', () => this.invert()),
+      iconBtn('contrast__Rewind', 'عكس', () => this.invert()),
       iconBtn('reset', 'إزالة القناع', () => app.edit('إزالة القناع', () => (l.mask = null)), { testid: 'am-clear' }));
   }
   invert() {

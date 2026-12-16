@@ -199,7 +199,7 @@ export function buildCatalog(app) {
   const cutT = () => app.tools.cut;
   // تبويب «تحديد» (8 ديسمبر): طبقة كاملة، أشكال، نقر، لون، مغناطيسي — ولكل منها تحديد جديد وإضافة وطرح
   const op = [
-    { icon: 'selNew', label: 'جديد', run: setTool('cut', 'op', 'new'), on: onIs('cut', 'op', 'new') },
+    { icon: 'selNew__SquareDashed', label: 'جديد', run: setTool('cut', 'op', 'new'), on: onIs('cut', 'op', 'new') },
     { icon: 'plus', label: 'إضافة', run: setTool('cut', 'op', 'add'), on: onIs('cut', 'op', 'add') },
     { icon: 'minus', label: 'طرح', run: setTool('cut', 'op', 'sub'), on: onIs('cut', 'op', 'sub') }
   ];
@@ -214,15 +214,15 @@ export function buildCatalog(app) {
       cmds: [shapeMode('square', 'مستطيل', 'rect'), shapeMode('circle', 'بيضاوي', 'ellipse'), shapeMode('triangle', 'مثلث', 'triangle'), ...op] },
     { id: 'click', icon: 'click', label: 'نقر', name: 'التحديد بالنقر', hint: 'المس مساحة ملونة فتُحدَّد المساحة المتصلة بلونها، وزد درجاتها أو أنقصها', key: 'W', ...cut('click'), cmds: [...op, tol] },
     { id: 'color', icon: 'selColor', label: 'لون', name: 'تحديد لون', hint: 'كل المساحات باللون نفسه داخل الصورة: المس اللون أو اختره، وزد درجاته أو أنقصها', ...cut('color'),
-      cmds: [...op, tol, { icon: 'palette', label: 'اللون', color: { get: () => cutT().color, set: (a, c) => { const t = cutT(); if (t.last?.kind === 'color' && t.last.l === t.layer) { t.color = c; t.recompute(); } else t.selectColor(c); } } }] },
+      cmds: [...op, tol, { icon: 'palette__Palette', label: 'اللون', color: { get: () => cutT().color, set: (a, c) => { const t = cutT(); if (t.last?.kind === 'color' && t.last.l === t.layer) { t.color = c; t.recompute(); } else t.selectColor(c); } } }] },
     { id: 'magnetic', icon: 'magnet', label: 'مغناطيس', name: 'التحديد المغناطيسي', hint: 'ارسم حلقة تقريبية حول العنصر فيلتصق التحديد بحدوده', key: 'L', ...cut('magnetic'), cmds: [...op, tol] },
     { id: 'mask', icon: 'mask', label: 'قناع', name: 'التحديد الحالي', hint: 'عكس، مسح، تعطيل، نسخ المحدد إلى طبقة، حفظ في مكتبتي، طريقة العرض', need: 'image', menu: true,
       cmds: [
-        { icon: 'contrast', label: 'عكس', run: (a) => a.tools.cut.invert() },
+        { icon: 'contrast__Rewind', label: 'عكس', run: (a) => a.tools.cut.invert() },
         { icon: 'reset', label: 'مسح', run: (a) => a.tools.cut.clearMask() },
         { icon: 'eyeOff', label: 'تعطيل', run: (a) => { const l = img(a); if (l?.mask) a.edit(l.maskOn ? 'تعطيل القناع' : 'تفعيل القناع', () => (l.maskOn = !l.maskOn)); } },
         { icon: 'copy', label: 'نسخ', run: (a) => a.tools.cut.extract() },
-        { icon: 'library', label: 'حفظ', run: async (a) => { const l = img(a); if (l) (await import('../features/library.js')).saveDialog(a, l); } },
+        { icon: 'library__Save', label: 'حفظ', run: async (a) => { const l = img(a); if (l) (await import('../features/library.js')).saveDialog(a, l); } },
         view
       ] }
   ];
@@ -231,7 +231,7 @@ export function buildCatalog(app) {
   const P = (a) => adjL(a)?.params;
   // معايير الضبط: صفرها هو الأصل، فلمسة ثانية على المعيار تعيده إلى الصفر وأخرى تعيد قيمته (سامسونج)
   const ps = (icon, label, key, min = -100, max = 100, unit = '') => { const c = prop(icon, label, P, key, min, max, { unit }); c.slider.zero = 0; return c; };
-  const panel = (label = 'إعدادات') => ({ icon: 'sliders', label, panel: async (a) => { const l = adjL(a); if (!l) return null; const { EDITORS } = await import('../features/adjustments.js'); return EDITORS[l.kind]?.(a, l); } });
+  const panel = (label = 'إعدادات', icon = 'sliders') => ({ icon, label, panel: async (a) => { const l = adjL(a); if (!l) return null; const { EDITORS } = await import('../features/adjustments.js'); return EDITORS[l.kind]?.(a, l); } });
   const maskCmds = [
     { icon: 'paint', label: 'قناع', run: (a) => { a.tools.adjmask.op = 'add'; a.setTool('adjmask'); }, on: (a) => a.toolName === 'adjmask' && a.tools.adjmask.op === 'add' },
     { icon: 'erase', label: 'محو', run: (a) => { a.tools.adjmask.op = 'sub'; a.setTool('adjmask'); }, on: (a) => a.toolName === 'adjmask' && a.tools.adjmask.op === 'sub' },
@@ -248,25 +248,25 @@ export function buildCatalog(app) {
     cmds: [...cmds, ...maskCmds]
   });
   const adjust = [
-    adj('brightness', 'brightness', 'sun', 'سطوع', 'السطوع والتباين', 'طبقة ضبط: السطوع والتباين', [ps('sun', 'سطوع', 'brightness'), ps('contrast', 'تباين', 'contrast')]),
+    adj('brightness', 'brightness', 'sun', 'سطوع', 'السطوع والتباين', 'طبقة ضبط: السطوع والتباين', [ps('sun', 'سطوع', 'brightness'), ps('contrast__Contrast', 'تباين', 'contrast')]),
     adj('exposure', 'exposure', 'aperture', 'تعريض', 'التعريض', 'تفتيح الصورة أو تعتيمها كلها', [ps('aperture', 'تعريض', 'exposure')]),
-    adj('shadows', 'shadowsHighlights', 'sunDim', 'ظلال', 'الظلال والإضاءات', 'رفع المناطق الداكنة أو خفض الفاتحة', [ps('moon', 'ظلال', 'shadows'), ps('sun', 'إضاءات', 'highlights')]),
-    adj('clarity', 'clarity', 'focus', 'وضوح', 'الوضوح والحدة', 'تباين محلي وحدة للتفاصيل', [ps('focus', 'وضوح', 'clarity'), ps('crosshair', 'حدة', 'sharpness', 0, 100), ps('circle', 'قطر', 'radius', 4, 40)]),
-    adj('vibrance', 'vibrance', 'droplet', 'تشبع', 'الحيوية والتشبع', 'تقوية الألوان الباهتة والتشبع', [ps('droplet', 'حيوية', 'vibrance'), ps('palette', 'تشبع', 'saturation')]),
-    adj('temp', 'temperature', 'thermometer', 'حرارة', 'حرارة اللون', 'بارد أو دافئ، والصبغة', [ps('thermometer', 'حرارة', 'temperature'), ps('pipette', 'صبغة', 'tint')]),
-    adj('curves', 'curves', 'spline', 'منحنيات', 'المنحنيات', 'منحنى السطوع ولكل قناة لون', [panel('منحنى')], 'Ctrl+M'),
-    adj('levels', 'levels', 'levels', 'مستويات', 'المستويات', 'الأسود والأبيض والوسط', [panel('مستويات')], 'Ctrl+L'),
+    adj('shadows', 'shadowsHighlights', 'sunDim', 'ظلال', 'الظلال والإضاءات', 'رفع المناطق الداكنة أو خفض الفاتحة', [ps('moon__shadowsAdj', 'ظلال', 'shadows'), ps('sun__highlights', 'إضاءات', 'highlights')]),
+    adj('clarity', 'clarity', 'focus', 'وضوح', 'الوضوح والحدة', 'تباين محلي وحدة للتفاصيل', [ps('focus', 'وضوح', 'clarity'), ps('crosshair__sharp', 'حدة', 'sharpness', 0, 100), ps('circle', 'قطر', 'radius', 4, 40)]),
+    adj('vibrance', 'vibrance', 'droplet', 'تشبع', 'الحيوية والتشبع', 'تقوية الألوان الباهتة والتشبع', [ps('droplet__Droplets', 'حيوية', 'vibrance'), ps('palette__saturation', 'تشبع', 'saturation')]),
+    adj('temp', 'temperature', 'thermometer', 'حرارة', 'حرارة اللون', 'بارد أو دافئ، والصبغة', [ps('thermometer', 'حرارة', 'temperature'), ps('pipette__Rainbow', 'صبغة', 'tint')]),
+    adj('curves', 'curves', 'spline', 'منحنيات', 'المنحنيات', 'منحنى السطوع ولكل قناة لون', [panel('منحنى', 'sliders__ChartSpline')], 'Ctrl+M'),
+    adj('levels', 'levels', 'levels', 'مستويات', 'المستويات', 'الأسود والأبيض والوسط', [panel('مستويات', 'sliders__ChartColumn')], 'Ctrl+L'),
     adj('bw', 'bw', 'contrast', 'رمادي', 'أبيض وأسود', 'تحويل رمادي بالتحكم في كل لون، مع صبغة', [
       ps('flame', 'أحمر', 'reds', -200, 300), ps('sun', 'أصفر', 'yellows', -200, 300), ps('feather', 'أخضر', 'greens', -200, 300),
       ps('droplet', 'سماوي', 'cyans', -200, 300), ps('waves', 'أزرق', 'blues', -200, 300), ps('palette', 'أرجواني', 'magentas', -200, 300),
-      { icon: 'bucket', label: 'صبغة', run: (a) => { const p = P(a); if (p) a.edit('صبغة', () => (p.tintOn = !p.tintOn)); }, on: (a) => !!P(a)?.tintOn },
+      { icon: 'bucket__Rainbow', label: 'صبغة', run: (a) => { const p = P(a); if (p) a.edit('صبغة', () => (p.tintOn = !p.tintOn)); }, on: (a) => !!P(a)?.tintOn },
       { icon: 'pipette', label: 'لونها', color: { get: (a) => P(a)?.tintColor || '#b08850', set: (a, c) => { const p = P(a); if (p) { p.tintOn = true; p.tintColor = c; } } } },
       ps('gauge', 'قوتها', 'tintAmount', 0, 100)]),
-    adj('hsl', 'hsl', 'palette', 'تدرج', 'التدرج والتشبع', 'تدوير الألوان والتشبع والإضاءة', [ps('palette', 'تدرج', 'hue', -180, 180), ps('droplet', 'تشبع', 'saturation'), ps('sun', 'إضاءة', 'lightness')], 'Ctrl+U'),
-    adj('balance', 'colorBalance', 'scale', 'توازن', 'توازن اللون', 'توازن الألوان في الظلال والوسط والإضاءات', [panel('توازن')]),
+    adj('hsl', 'hsl', 'palette', 'تدرج', 'التدرج والتشبع', 'تدوير الألوان والتشبع والإضاءة', [ps('palette', 'تدرج', 'hue', -180, 180), ps('droplet', 'تشبع', 'saturation'), ps('sun__Lightbulb', 'إضاءة', 'lightness')], 'Ctrl+U'),
+    adj('balance', 'colorBalance', 'scale', 'توازن', 'توازن اللون', 'توازن الألوان في الظلال والوسط والإضاءات', [panel('توازن', 'sliders__Scale')]),
     adj('denoise', 'denoise', 'cloudFog', 'ضوضاء', 'تقليل الضوضاء', 'تنعيم الحبيبات مع حفظ الحواف', [ps('cloudFog', 'قوة', 'strength', 0, 100), ps('scan', 'تفاصيل', 'detail', 0, 100), ps('circle', 'قطر', 'radius', 1, 6)]),
-    adj('gradmap', 'gradientMap', 'swatchBook', 'خريطة', 'خريطة التدرج', 'تلوين الصورة حسب سطوعها', [panel('ألوان')]),
-    adj('lut', 'lut', 'film', 'LUT', 'مرشح LUT', 'ملف تدرج لوني ‎.cube من «موادي»', [panel('مرشح'), ps('gauge', 'شدة', 'intensity', 0, 100)])
+    adj('gradmap', 'gradientMap', 'swatchBook', 'خريطة', 'خريطة التدرج', 'تلوين الصورة حسب سطوعها', [panel('ألوان', 'sliders__Palette')]),
+    adj('lut', 'lut', 'film', 'LUT', 'مرشح LUT', 'ملف تدرج لوني ‎.cube من «موادي»', [panel('مرشح', 'sliders__filter3'), ps('gauge__SignalHigh', 'شدة', 'intensity', 0, 100)])
   ];
 
   // ---------- تحويل ----------
@@ -274,9 +274,9 @@ export function buildCatalog(app) {
     // 8 ديسمبر: التحجيم والتدوير والقلب في زوايا إطار الطبقة، والترتيب من صف الطبقات، والمحاذاة بالتحريك؛
     // يبقى هنا التشويه: بالزوايا والحدود، وبالدبابيس، والأشكال الجاهزة، ثم القص وحجم اللوحة
     { id: 'persp', icon: 'persp', label: 'منظور', name: 'منظور وتشويه بالزوايا والحدود', hint: 'اسحب زاوية، أو منتصف حد فتتحرك زاويتاه معًا', need: 'image', iso: { tool: 'warp', mode: 'perspective' },
-      cmds: [{ icon: 'reset', label: 'إلغاء', run: (a) => { const l = img(a); if (l) a.edit('إلغاء التشويه', () => (l.warp = null)); } }] },
+      cmds: [{ icon: 'reset__RotateCcw', label: 'إلغاء', run: (a) => { const l = img(a); if (l) a.edit('إلغاء التشويه', () => (l.warp = null)); } }] },
     { id: 'puppet', icon: 'pin', label: 'دبابيس', name: 'تشويه بالدبابيس (Puppet)', hint: 'المس لوضع دبوس، واسحبه لثني العنصر', need: 'image', iso: { tool: 'warp', mode: 'puppet' },
-      cmds: [{ icon: 'trash', label: 'حذف', run: (a) => a.tools.warp.deletePin() }, { icon: 'reset', label: 'إلغاء', run: (a) => { const l = img(a); if (l) a.edit('إلغاء التشويه', () => (l.warp = null)); } }] },
+      cmds: [{ icon: 'trash', label: 'حذف', run: (a) => a.tools.warp.deletePin() }, { icon: 'reset__X', label: 'إلغاء', run: (a) => { const l = img(a); if (l) a.edit('إلغاء التشويه', () => (l.warp = null)); } }] },
     { id: 'envelope', icon: 'wArch', label: 'أشكال', name: 'أشكال التشويه', hint: 'قوس، قنطرة، انتفاخ، ضغط، موجة، علم، ارتفاع، عدسة؛ والانحناء بالمنزلق أو بالسحب على الطبقة', need: 'image', iso: { tool: 'warp', mode: 'envelope' },
       start: (a) => { const l = img(a); if (l && l.warp?.kind !== 'envelope') { a.tools.warp.ensure(l); a.changed({ save: false, structure: false }); } },
       cmds: envelopeCmds() },
@@ -327,27 +327,27 @@ export function buildCatalog(app) {
       start: H((m, a, l) => { if (!l.fx.colorMatch) return m.matchColor(a, l, 0.8); }),
       cmds: [
         prop('gauge', 'قوة', (a) => FX(a)?.colorMatch, 'strength', 0, 100, { scale: 100, unit: '٪' }),
-        { icon: 'sun', label: 'إضاءة', run: (a) => { const cm = FX(a)?.colorMatch; if (cm) a.edit('مطابقة الإضاءة فقط', () => (cm.lumOnly = !cm.lumOnly)); }, on: (a) => !!FX(a)?.colorMatch?.lumOnly },
+        { icon: 'sun__Lightbulb', label: 'إضاءة', run: (a) => { const cm = FX(a)?.colorMatch; if (cm) a.edit('مطابقة الإضاءة فقط', () => (cm.lumOnly = !cm.lumOnly)); }, on: (a) => !!FX(a)?.colorMatch?.lumOnly },
         { icon: 'x', label: 'إلغاء', run: (a) => { const f = FX(a); if (f?.colorMatch) a.edit('إلغاء المطابقة', () => (f.colorMatch = null)); } }
       ] },
     { id: 'light', icon: 'sunDir', label: 'اتجاه', name: 'اتجاه الضوء', hint: 'اتجاه واحد للضوء في اللوحة كلها، تتبعه الإضاءة والظلال', iso: { tool: 'harmony', layer: 'none' }, cmds: lightCmds },
     { id: 'shade', icon: 'haze', label: 'إضاءة', name: 'إضاءة وتظليل', hint: 'إضاءة العنصر حسب اتجاه الضوء', need: 'image', iso: harmIso,
       start: (a) => { const f = FX(a); if (f && !f.light) a.edit('إضاءة العنصر', () => (f.light = { strength: 45, wrap: 50 })); },
       cmds: [prop('gauge', 'قوة', (a) => FX(a)?.light, 'strength', 0, 100, { unit: '٪' }), prop('waves', 'انتشار', (a) => FX(a)?.light, 'wrap', 0, 100, { unit: '٪' }), ...lightCmds,
-        { icon: 'x', label: 'إزالة', run: (a) => { const f = FX(a); if (f?.light) a.edit('إزالة الإضاءة', () => (f.light = null)); } }] },
+        { icon: 'x__Eraser', label: 'إزالة', run: (a) => { const f = FX(a); if (f?.light) a.edit('إزالة الإضاءة', () => (f.light = null)); } }] },
     { id: 'contact', icon: 'footprints', label: 'تلامس', name: 'ظل التلامس', hint: 'ظل ناعم تحت العنصر حيث يلامس الأرض', need: 'image', iso: harmIso,
       start: H((m, a, l) => m.addShadow(a, l, 'contact')), cmds: [shadowPanel] },
     { id: 'cast', icon: 'moon', label: 'مُلقى', name: 'الظل المُلقى', hint: 'ظل يتبع اتجاه الضوء', need: 'image', iso: harmIso,
       start: H((m, a, l) => m.addShadow(a, l, 'cast')), cmds: [shadowPanel, ...lightCmds] },
     { id: 'wrap', icon: 'sunMedium', label: 'التفاف', name: 'التفاف الضوء', hint: 'ضوء الخلفية يلتف على حواف العنصر', need: 'image', iso: harmIso,
       start: (a) => { const f = FX(a); if (f && !f.lightWrap) a.edit('التفاف الضوء', () => (f.lightWrap = { width: 12, strength: 60 })); },
-      cmds: [prop('circle', 'عرض', (a) => FX(a)?.lightWrap, 'width', 1, 60), prop('gauge', 'قوة', (a) => FX(a)?.lightWrap, 'strength', 0, 100, { unit: '٪' }),
-        { icon: 'x', label: 'إزالة', run: (a) => { const f = FX(a); if (f?.lightWrap) a.edit('إزالة التفاف الضوء', () => (f.lightWrap = null)); } }] },
+      cmds: [prop('circle__MoveHorizontal', 'عرض', (a) => FX(a)?.lightWrap, 'width', 1, 60), prop('gauge', 'قوة', (a) => FX(a)?.lightWrap, 'strength', 0, 100, { unit: '٪' }),
+        { icon: 'x__Eraser', label: 'إزالة', run: (a) => { const f = FX(a); if (f?.lightWrap) a.edit('إزالة التفاف الضوء', () => (f.lightWrap = null)); } }] },
     { id: 'sharp', icon: 'glasses', label: 'بُعد', name: 'الحدة والبعد', hint: 'ضبابية البعد، ومطابقة حدة الخلفية', need: 'image', iso: harmIso,
-      cmds: [prop('glasses', 'ضبابية', FX, 'blur', 0, 30, { step: 0.1 }), { icon: 'focus', label: 'طابق', run: H((m, a, l) => { const v = m.matchSharpness(a, l); if (v) toast(v + ' px'); }) }] },
+      cmds: [prop('glasses__Droplet', 'ضبابية', FX, 'blur', 0, 30, { step: 0.1 }), { icon: 'focus', label: 'طابق', run: H((m, a, l) => { const v = m.matchSharpness(a, l); if (v) toast(v + ' px'); }) }] },
     { id: 'grain', icon: 'scan', label: 'حبيبات', name: 'حبيبات موحدة', hint: 'حبيبات واحدة للوحة كلها', iso: { tool: 'hand', layer: 'none' },
       start: async (a) => { if (a.selected?.type === 'adjust' && a.selected.kind === 'grain') return; (await import('../features/harmony.js')).addGrain(a); },
-      cmds: [ps('scan', 'كمية', 'amount', 0, 100), ps('circle', 'حجم', 'size', 0.5, 4), { icon: 'contrast', label: 'رمادي', run: (a) => { const p = P(a); if (p) a.edit('حبيبات', () => (p.mono = !p.mono)); }, on: (a) => !!P(a)?.mono }] }
+      cmds: [ps('scan', 'كمية', 'amount', 0, 100), ps('circle__Scaling', 'حجم', 'size', 0.5, 4), { icon: 'contrast', label: 'رمادي', run: (a) => { const p = P(a); if (p) a.edit('حبيبات', () => (p.mono = !p.mono)); }, on: (a) => !!P(a)?.mono }] }
   ];
 
   // ---------- إصلاح ----------
@@ -377,20 +377,20 @@ export function buildCatalog(app) {
       iso: { tool: 'move', layer: 'none' },
       start: async (a) => { if (!txt(a)) await a.newText?.(); },
       cmds: [
-        { icon: 'plus', label: 'جديد', run: (a) => a.newText?.() },
+        { icon: 'plus__FilePlus', label: 'جديد', run: (a) => a.newText?.() },
         { icon: 'textCursor', label: 'تعديل', run: (a) => (txt(a) ? a.editText?.(txt(a)) : toast('اختر نصًّا')) },
         { icon: 'caseSensitive', label: 'خط', run: (a) => (txt(a) ? fontPicker(a) : toast('اختر نصًّا')) },
-        tslider('textSize', 'حجم', 'size', 8, 600),
+        tslider('textSize__ALargeSmall', 'حجم', 'size', 8, 600),
         tcolor('typeFill', 'لون', 'color'),
-        tslider('typeOutline', 'حدود', 'stroke', 0, 30),
+        tslider('typeOutline__Square', 'حدود', 'stroke', 0, 30),
         tcolor('pipette', 'لونها', 'strokeColor'),
         { icon: 'textAlign', label: 'محاذاة', choice: { options: [['right', 'يمين'], ['center', 'وسط'], ['left', 'يسار']], get: (a) => T(a)?.align || 'center', set: (a, v) => { const t = T(a); if (t) { t.align = v; reText(a); } } } },
         { icon: 'bold', label: 'عريض', run: tset('عريض', 'bold', (v) => !v), on: (a) => !!T(a)?.bold }
       ] },
     { id: 'font', icon: 'caseSensitive', label: 'خط', name: 'الخط', hint: 'الخطوط المدمجة وخطوطك', need: 'text', direct: (a) => fontPicker(a) },
-    { id: 'tsize', icon: 'textSize', label: 'حجم', name: 'حجم النص', hint: 'حجم النص', need: 'text', iso: { tool: 'move', layer: 'text' }, cmds: [tslider('textSize', 'حجم', 'size', 8, 600)] },
+    { id: 'tsize', icon: 'textSize__ALargeSmall', label: 'حجم', name: 'حجم النص', hint: 'حجم النص', need: 'text', iso: { tool: 'move', layer: 'text' }, cmds: [tslider('textSize__ALargeSmall', 'حجم', 'size', 8, 600)] },
     { id: 'tcolor', icon: 'typeFill', label: 'لون', name: 'لون النص', hint: 'لون النص بالمنزلقات الثلاثة', need: 'text', iso: { tool: 'move', layer: 'text' }, cmds: [tcolor('typeFill', 'لون', 'color')] },
-    { id: 'tstroke', icon: 'typeOutline', label: 'حدود', name: 'حدود النص', hint: 'لون حد النص وسماكته', need: 'text', iso: { tool: 'move', layer: 'text' },
+    { id: 'tstroke', icon: 'typeOutline__Square', label: 'حدود', name: 'حدود النص', hint: 'لون حد النص وسماكته', need: 'text', iso: { tool: 'move', layer: 'text' },
       cmds: [tslider('typeOutline', 'سماكة', 'stroke', 0, 30), tcolor('pipette', 'لون', 'strokeColor')] },
     { id: 'talign', icon: 'textAlign', label: 'محاذاة', name: 'محاذاة النص', hint: 'يمين، وسط، يسار', need: 'text', menu: true,
       cmds: [['alR', 'يمين', 'right'], ['alCV', 'وسط', 'center'], ['alL', 'يسار', 'left']].map(([icon, label, v]) => ({ icon, label, run: tset('محاذاة النص', 'align', v) })) },

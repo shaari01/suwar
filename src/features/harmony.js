@@ -529,7 +529,7 @@ class HarmonyTool extends MoveTool {
     if (!l || l.type !== 'image') return h('span', { class: 'hint' }, 'اختر عنصرًا (طبقة صورة) لتطبيق أدوات الانسجام عليه.');
     return h('div', { class: 'row', style: { flexWrap: 'nowrap' } },
       iconBtn('palette', 'طابق الألوان', () => matchColor(app, l, 0.8), { testid: 'h-match' }),
-      iconBtn('sun', 'إضاءة', () => app.edit('إضاءة العنصر', () => (l.fx.light = l.fx.light ? null : { strength: 45, wrap: 50 }))),
+      iconBtn('sun__Lightbulb', 'إضاءة', () => app.edit('إضاءة العنصر', () => (l.fx.light = l.fx.light ? null : { strength: 45, wrap: 50 }))),
       iconBtn('footprints', 'ظل تلامس', () => addShadow(app, l, 'contact')),
       iconBtn('moon', 'ظل مُلقى', () => addShadow(app, l, 'cast')),
       iconBtn('sunMedium', 'التفاف الضوء', () => app.edit('التفاف الضوء', () => (l.fx.lightWrap = l.fx.lightWrap ? null : { width: 12, strength: 60 }))),
